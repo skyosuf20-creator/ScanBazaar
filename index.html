@@ -3,24 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#14532d" />
-  <title>ScanBazaar — Retail Billing</title>
+  <meta name="theme-color" content="#0b1120" />
+  <title>ScanBazaar — Retail POS</title>
   <link rel="manifest" href="./manifest.json" />
   <style>
     :root {
-      --bg: #f4f5f7;
-      --surface: #ffffff;
-      --surface-alt: #f9fafb;
-      --border: #d1d5db;
-      --text: #111827;
-      --muted: #4b5563;
-      --primary: #15803d;
-      --primary-dark: #14532d;
-      --primary-soft: #ecfdf5;
-      --primary-border: #a7f3d0;
-      --danger: #b91c1c;
-      --danger-soft: #fef2f2;
-      --danger-border: #fecaca;
+      --bg: #0b1120;
+      --surface: #131c2e;
+      --surface-elevated: #1b263b;
+      --border: #26334d;
+      --border-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #10b981;
+      --primary-hover: #059669;
+      --primary-soft: rgba(16, 185, 129, 0.14);
+      --primary-border: rgba(16, 185, 129, 0.35);
+      --danger: #f87171;
+      --danger-soft: rgba(239, 68, 68, 0.14);
+      --danger-border: rgba(239, 68, 68, 0.35);
     }
 
     * {
@@ -41,54 +42,60 @@
       font-variant-numeric: tabular-nums;
     }
 
+    svg {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+
+    /* Top Navigation */
     .topbar {
       width: 100%;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 10px 12px;
+      padding: 10px 14px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 30;
     }
 
     .brand-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       min-width: 0;
     }
 
-    .brand-mark {
-      width: 26px;
-      height: 26px;
-      background: var(--primary-dark);
-      color: #ffffff;
-      border-radius: 5px;
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      background: var(--primary);
+      color: #042f2e;
+      border-radius: 6px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-weight: 800;
-      font-size: 0.8rem;
       flex-shrink: 0;
     }
 
     .brand-name {
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 1.02rem;
+      letter-spacing: -0.01em;
       white-space: nowrap;
     }
 
     .status-badge {
       font-size: 0.72rem;
       font-weight: 600;
-      padding: 4px 8px;
+      padding: 4px 9px;
       border-radius: 4px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-light);
       color: var(--muted);
       white-space: nowrap;
       flex-shrink: 0;
@@ -97,14 +104,15 @@
     .status-badge.active {
       background: var(--primary-soft);
       border-color: var(--primary-border);
-      color: var(--primary-dark);
+      color: #34d399;
     }
 
+    /* Main Grid */
     .workspace {
       width: 100%;
       max-width: 1140px;
-      margin: 10px auto;
-      padding: 0 10px 28px;
+      margin: 12px auto;
+      padding: 0 10px 30px;
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
       gap: 12px;
@@ -129,8 +137,8 @@
       width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 12px;
+      border-radius: 8px;
+      padding: 13px;
       margin-bottom: 12px;
     }
 
@@ -142,31 +150,80 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
       gap: 8px;
     }
 
     .panel-title {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.06em;
       color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
     }
 
+    /* Meta Row: Date & Customer Phone */
+    .bill-meta-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .date-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .phone-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .phone-input-wrap svg {
+      position: absolute;
+      left: 10px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .phone-input-wrap input {
+      padding-left: 32px;
+    }
+
+    /* Center-Action Camera Viewport */
     .viewport {
       width: 100%;
-      background: #111827;
-      border-radius: 5px;
-      height: 175px;
+      background: #070b14;
+      border-radius: 7px;
+      height: 195px;
       position: relative;
       overflow: hidden;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 14px;
+      padding: 16px;
       text-align: center;
-      border: 1px solid #1f2937;
+      border: 1px dashed var(--border-light);
+    }
+
+    .viewport.live {
+      border-style: solid;
+      border-color: var(--primary);
     }
 
     .viewport video {
@@ -181,44 +238,93 @@
     .scan-guide {
       position: absolute;
       width: 78%;
-      height: 52%;
-      border: 2px solid #22c55e;
-      border-radius: 4px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+      height: 50%;
+      border: 2px solid var(--primary);
+      border-radius: 6px;
+      box-shadow: 0 0 0 9999px rgba(7, 11, 20, 0.45);
       pointer-events: none;
       display: none;
       z-index: 2;
     }
 
-    .viewport-msg {
-      color: #e5e7eb;
-      font-size: 0.8rem;
-      max-width: 260px;
+    .scanner-idle-ui {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
       z-index: 3;
     }
 
-    .btn-row {
+    .scanner-icon-ring {
+      width: 52px;
+      height: 52px;
+      border-radius: 12px;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: var(--primary);
       display: flex;
-      gap: 8px;
-      margin-top: 8px;
-      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
     }
 
-    button {
-      padding: 8px 11px;
+    .viewport-msg {
+      color: var(--muted);
+      font-size: 0.76rem;
+      max-width: 240px;
+    }
+
+    .stop-cam-float {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 5;
+      display: none;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--danger-border);
+      color: var(--danger);
+      padding: 6px 10px;
+      font-size: 0.76rem;
       border-radius: 5px;
-      border: 1px solid var(--border);
-      background: var(--surface);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Buttons & Inputs */
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-light);
+      background: var(--surface-elevated);
       color: var(--text);
       font-weight: 600;
       font-size: 0.82rem;
       cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    button:active {
+      transform: translateY(1px);
     }
 
     .btn-primary {
       background: var(--primary);
       border-color: var(--primary);
+      color: #022c22;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+      border-color: var(--primary-hover);
       color: #ffffff;
+    }
+
+    .btn-secondary {
+      background: var(--surface-elevated);
+      border-color: var(--border-light);
+      color: var(--text);
     }
 
     .btn-danger {
@@ -228,56 +334,64 @@
     }
 
     .btn-sm {
-      padding: 4px 8px;
+      padding: 5px 9px;
       font-size: 0.76rem;
     }
 
     input, select {
       width: 100%;
       min-width: 0;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 5px;
+      padding: 9px 11px;
+      border: 1px solid var(--border-light);
+      border-radius: 6px;
       font-size: 0.88rem;
       color: var(--text);
-      background: var(--surface);
+      background: #0d1526;
+    }
+
+    input::placeholder {
+      color: #64748b;
     }
 
     input:focus, select:focus {
       outline: 2px solid var(--primary);
       outline-offset: -1px;
+      border-color: var(--primary);
     }
 
+    /* Feedback Bar */
     .feedback-bar {
-      margin-top: 8px;
-      padding: 7px 9px;
-      border-radius: 5px;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
       background: var(--primary-soft);
       border: 1px solid var(--primary-border);
-      color: var(--primary-dark);
+      color: #a7f3d0;
       font-size: 0.8rem;
       font-weight: 500;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      min-height: 36px;
+      min-height: 38px;
     }
 
+    /* Catalog List */
     .catalog-list {
-      margin-top: 8px;
-      max-height: 200px;
+      margin-top: 10px;
+      max-height: 205px;
       overflow-y: auto;
       border: 1px solid var(--border);
-      border-radius: 5px;
+      border-radius: 6px;
+      background: #0d1526;
     }
 
     .catalog-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 8px 9px;
-      border-bottom: 1px solid #e5e7eb;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
       gap: 8px;
     }
 
@@ -290,14 +404,15 @@
       color: var(--muted);
     }
 
-    /* Compact Mobile-Safe Bill Table */
+    /* Bill Table */
     .bill-table-wrap {
       width: 100%;
-      max-height: 290px;
+      max-height: 280px;
       overflow-y: auto;
       overflow-x: hidden;
-      border: 1px solid #e5e7eb;
-      border-radius: 5px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0d1526;
     }
 
     table {
@@ -308,12 +423,12 @@
     }
 
     th {
-      background: var(--surface-alt);
+      background: var(--surface-elevated);
       color: var(--muted);
       font-size: 0.7rem;
       font-weight: 700;
       text-transform: uppercase;
-      padding: 7px 5px;
+      padding: 7px 6px;
       text-align: left;
       border-bottom: 1px solid var(--border);
       position: sticky;
@@ -321,8 +436,8 @@
     }
 
     td {
-      padding: 7px 5px;
-      border-bottom: 1px solid #f3f4f6;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
       vertical-align: middle;
       word-break: break-word;
     }
@@ -335,17 +450,18 @@
     .qty-control {
       display: inline-flex;
       align-items: center;
-      border: 1px solid var(--border);
-      border-radius: 4px;
+      border: 1px solid var(--border-light);
+      border-radius: 5px;
       overflow: hidden;
+      background: var(--surface);
     }
 
     .qty-control button {
       border: none;
       border-radius: 0;
       padding: 3px 7px;
-      background: var(--surface-alt);
-      font-size: 0.8rem;
+      background: var(--surface-elevated);
+      font-size: 0.82rem;
     }
 
     .qty-control span {
@@ -354,26 +470,39 @@
       font-size: 0.8rem;
     }
 
+    /* Checkout Footer */
     .checkout-box {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 2px solid var(--text);
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .checkout-top {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      gap: 8px;
+      align-items: baseline;
     }
 
     .total-label {
-      font-size: 0.74rem;
+      font-size: 0.76rem;
       color: var(--muted);
       font-weight: 600;
     }
 
     .total-amount {
-      font-size: 1.35rem;
+      font-size: 1.45rem;
       font-weight: 800;
-      color: var(--text);
+      color: #ffffff;
+      letter-spacing: -0.02em;
+    }
+
+    .action-bar {
+      display: grid;
+      grid-template-columns: auto 1fr 1fr;
+      gap: 8px;
     }
 
     .form-stack {
@@ -390,12 +519,29 @@
       display: none;
     }
 
+    /* Crisp White Thermal Print Mode */
     @media print {
-      body { background: #ffffff; font-size: 12px; }
-      .topbar, .scanner-panel, .no-print { display: none !important; }
-      .workspace { display: block; margin: 0; padding: 0; }
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 12px;
+      }
+      .topbar, .scanner-panel, .no-print {
+        display: none !important;
+      }
+      .workspace {
+        display: block;
+        margin: 0;
+        padding: 0;
+      }
+      .panel, .bill-table-wrap, table, th, td {
+        background: #ffffff !important;
+        color: #000000 !important;
+        border-color: #cccccc !important;
+      }
       .panel { border: none; padding: 0; }
       .bill-table-wrap { max-height: none; border: none; }
+      .total-amount { color: #000000 !important; }
       .print-header {
         display: block;
         text-align: center;
@@ -410,7 +556,12 @@
 
   <header class="topbar">
     <div class="brand-group">
-      <div class="brand-mark">SB</div>
+      <div class="brand-logo" aria-hidden="true">
+        <!-- Barcode Brand SVG -->
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14" />
+        </svg>
+      </div>
       <div class="brand-name">ScanBazaar</div>
     </div>
     <div class="status-badge" id="statusBadge">Scanner Ready</div>
@@ -418,6 +569,7 @@
 
   <main class="workspace">
 
+    <!-- Scanner & Product Management -->
     <div class="scanner-panel">
       <section class="panel">
         <div class="panel-header">
@@ -425,23 +577,54 @@
           <span style="font-size: 0.74rem; color: var(--muted);" id="catalogCount">0 items</span>
         </div>
 
-        <div class="viewport">
+        <div class="viewport" id="viewportBox">
           <video id="videoPreview" playsinline autoplay muted></video>
           <div class="scan-guide" id="scanGuide"></div>
-          <div class="viewport-msg" id="viewportMsg">Camera is off. Tap Start Camera or search below.</div>
-        </div>
 
-        <div class="btn-row">
-          <button class="btn-primary" id="startCamBtn" type="button">Start Camera</button>
-          <button id="stopCamBtn" type="button">Stop Camera</button>
+          <button class="stop-cam-float" id="stopCamBtn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <rect x="6" y="6" width="12" height="12" rx="1"></rect>
+            </svg>
+            Stop
+          </button>
+
+          <div class="scanner-idle-ui" id="scannerIdleUi">
+            <div class="scanner-icon-ring" aria-hidden="true">
+              <!-- Real Barcode Scanner Frame SVG -->
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+                <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+                <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+                <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+                <line x1="7" y1="8" x2="7" y2="16" />
+                <line x1="10" y1="8" x2="10" y2="16" />
+                <line x1="14" y1="8" x2="14" y2="16" />
+                <line x1="17" y1="8" x2="17" y2="16" />
+              </svg>
+            </div>
+            <button class="btn-primary" id="startCamBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              Start Camera
+            </button>
+            <div class="viewport-msg" id="viewportMsg">Tap Start Camera to scan 12/13-digit barcodes</div>
+          </div>
         </div>
 
         <div class="feedback-bar">
           <span id="feedbackText" style="min-width:0;overflow:hidden;text-overflow:ellipsis;">Ready to scan or search items</span>
-          <button class="btn-sm" id="undoBtn" type="button" style="flex-shrink:0;">Undo</button>
+          <button class="btn-sm btn-secondary" id="undoBtn" type="button" style="flex-shrink:0;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 14 4 9 9 4"></polyline>
+              <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+            </svg>
+            Undo
+          </button>
         </div>
 
-        <div style="margin-top: 8px;">
+        <div style="margin-top: 10px;">
           <input
             id="searchInput"
             type="text"
@@ -461,7 +644,7 @@
         <div class="form-stack">
           <div class="code-input-group">
             <input id="prodCode" type="text" placeholder="Barcode number or code" />
-            <button type="button" id="fillFromScanBtn" style="white-space: nowrap; flex-shrink: 0;">Use Last Scan</button>
+            <button type="button" class="btn-secondary" id="fillFromScanBtn" style="white-space: nowrap; flex-shrink: 0;">Use Last Scan</button>
           </div>
           <input id="prodName" type="text" placeholder="Product name (e.g., Tata Salt 1kg)" />
           <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px;">
@@ -472,20 +655,45 @@
       </section>
     </div>
 
+    <!-- Active Customer Bill -->
     <div class="bill-panel">
       <section class="panel">
         <div class="print-header">
-          <strong style="font-size: 15px;">SCANBAZAAR</strong><br />
+          <strong style="font-size: 16px;">SCANBAZAAR</strong><br />
           <span id="receiptMeta" style="font-size: 11px;"></span>
         </div>
 
-        <div class="panel-header no-print">
-          <div class="panel-title" id="invoiceLabel">Bill #1001</div>
-          <select id="paymentMethod" style="width: auto; padding: 4px 8px; font-size: 0.8rem;">
+        <div class="bill-meta-bar no-print">
+          <div>
+            <div class="panel-title" id="invoiceLabel">Bill #1001</div>
+            <div class="date-chip" style="margin-top: 3px;">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span id="billDateText">--</span>
+            </div>
+          </div>
+          <select id="paymentMethod" style="width: auto; padding: 5px 9px; font-size: 0.8rem;">
             <option value="Cash">Cash</option>
             <option value="UPI">UPI</option>
             <option value="Udhaar">Udhaar</option>
           </select>
+        </div>
+
+        <div class="phone-input-wrap no-print">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+          </svg>
+          <input
+            id="customerPhone"
+            type="tel"
+            maxlength="13"
+            inputmode="numeric"
+            placeholder="Customer mobile number (optional)"
+          />
         </div>
 
         <div class="bill-table-wrap">
@@ -503,14 +711,35 @@
         </div>
 
         <div class="checkout-box">
-          <div>
+          <div class="checkout-top">
             <div class="total-label" id="billSummaryMeta">0 items</div>
             <div class="total-amount" id="grandTotalText">₹0.00</div>
           </div>
 
-          <div class="btn-row no-print" style="margin-top: 0;">
-            <button class="btn-danger" id="clearBillBtn" type="button">Clear</button>
-            <button class="btn-primary" id="printBillBtn" type="button">Print Bill</button>
+          <div class="action-bar no-print">
+            <button class="btn-danger" id="clearBillBtn" type="button" title="Clear Bill">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                <path d="M10 11v6M14 11v6"></path>
+              </svg>
+            </button>
+            <button class="btn-secondary" id="downloadBillBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Download
+            </button>
+            <button class="btn-primary" id="printBillBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                <rect x="6" y="14" width="12" height="8"></rect>
+              </svg>
+              Print Bill
+            </button>
           </div>
         </div>
       </section>
@@ -518,7 +747,6 @@
 
   </main>
 
-  <!-- Reliable UMD ZXing fallback for browsers without native BarcodeDetector -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script src="./app.js"></script>
 </body>
