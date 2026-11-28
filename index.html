@@ -92,8 +92,10 @@
     .topbar-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       flex-shrink: 0;
+      flex-wrap: wrap;
+      justify-content: flex-end;
     }
 
     .status-badge {
@@ -477,6 +479,23 @@
       font-size: 0.8rem;
     }
 
+    /* Loose Item Quick Bar */
+    .loose-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 0.75fr 0.85fr auto;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .loose-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .loose-grid .loose-name {
+        grid-column: 1 / -1;
+      }
+    }
+
     /* Checkout Footer */
     .checkout-box {
       margin-top: 12px;
@@ -526,7 +545,7 @@
       display: none;
     }
 
-    /* History Modal */
+    /* Modals */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -612,6 +631,115 @@
       color: var(--muted);
     }
 
+    /* Premium Auth Screen */
+    .auth-screen {
+      min-height: calc(100vh - 54px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 12px 34px;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(16, 185, 129, 0.13), transparent 52%),
+        var(--bg);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: 12px;
+      padding: 22px 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    .auth-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .auth-title {
+      font-size: 1.22rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .auth-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #0d1526;
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .auth-tab {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+    }
+
+    .auth-tab.active {
+      background: var(--surface-elevated);
+      color: var(--text);
+      border: 1px solid var(--border-light);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .auth-msg {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      display: none;
+    }
+
+    .auth-msg.error {
+      display: block;
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      color: #fca5a5;
+    }
+
+    .auth-msg.info {
+      display: block;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: #a7f3d0;
+    }
+
+    .auth-perks {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: grid;
+      gap: 6px;
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
     /* Crisp White Thermal Print Mode */
     @media print {
       body {
@@ -619,7 +747,7 @@
         color: #000000 !important;
         font-size: 12px;
       }
-      .topbar, .scanner-panel, .no-print, .modal-backdrop {
+      .topbar, .scanner-panel, .no-print, .modal-backdrop, .auth-screen {
         display: none !important;
       }
       .workspace {
@@ -654,21 +782,86 @@
           <path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14" />
         </svg>
       </div>
-      <div class="brand-name">ScanBazaar</div>
+      <div class="brand-name" id="topShopName">ScanBazaar</div>
     </div>
     <div class="topbar-right">
-      <button type="button" class="btn-sm btn-secondary" id="openHistoryBtn">
+      <button type="button" class="btn-sm btn-secondary" id="openHistoryBtn" style="display:none;">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
         History
       </button>
-      <div class="status-badge" id="statusBadge">Scanner Ready</div>
+      <button type="button" class="btn-sm btn-secondary" id="openSettingsBtn" style="display:none;">
+        Shop
+      </button>
+      <button type="button" class="btn-sm btn-danger" id="logoutBtn" style="display:none;">
+        Logout
+      </button>
+      <div class="status-badge" id="statusBadge">Ready</div>
     </div>
   </header>
 
-  <main class="workspace">
+  <!-- Premium Email + Password Auth Screen -->
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo" style="width:38px;height:38px;border-radius:9px;" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M3 5v14M7 5v14M11 5v14M15 5v14M19 5v14M21 5v14" />
+          </svg>
+        </div>
+        <div>
+          <div class="auth-title">ScanBazaar POS</div>
+          <div class="auth-sub">Fast grocery billing &amp; cloud sync</div>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab active" id="tabLogin" role="tab">Sign In</button>
+        <button type="button" class="auth-tab" id="tabSignup" role="tab">Create Account</button>
+      </div>
+
+      <form id="authForm" class="form-stack">
+        <div>
+          <label class="field-label" for="authEmail">Email Address</label>
+          <input
+            id="authEmail"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="shop@example.com"
+          />
+        </div>
+
+        <div>
+          <label class="field-label" for="authPassword">Password</label>
+          <input
+            id="authPassword"
+            type="password"
+            required
+            minlength="6"
+            autocomplete="current-password"
+            placeholder="At least 6 characters"
+          />
+        </div>
+
+        <button type="submit" class="btn-primary" id="authSubmitBtn" style="padding:10px 14px;margin-top:4px;">
+          Sign In to Counter
+        </button>
+      </form>
+
+      <div class="auth-msg" id="authMsg"></div>
+
+      <div class="auth-perks">
+        <div>• New account creates &amp; signs in straight to billing</div>
+        <div>• Offline-ready cart with automatic cloud bill sync</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main POS Workspace -->
+  <main class="workspace" id="appWorkspace" style="display:none;">
 
     <!-- Scanner & Product Management -->
     <div class="scanner-panel">
@@ -759,7 +952,8 @@
     <div class="bill-panel">
       <section class="panel">
         <div class="print-header">
-          <strong style="font-size: 16px;">SCANBAZAAR</strong><br />
+          <strong style="font-size: 16px;" id="printShopName">SCANBAZAAR</strong><br />
+          <span id="printShopMeta" style="font-size: 11px;"></span><br />
           <span id="receiptMeta" style="font-size: 11px;"></span>
         </div>
 
@@ -794,6 +988,35 @@
             inputmode="numeric"
             placeholder="Customer mobile number (optional)"
           />
+        </div>
+
+        <!-- Custom / Loose Item Quick Add -->
+        <div class="loose-grid no-print">
+          <input
+            id="looseName"
+            class="loose-name"
+            type="text"
+            placeholder="Loose item (e.g., Chini / Dal)"
+          />
+          <input
+            id="looseQty"
+            type="number"
+            step="0.05"
+            min="0.05"
+            value="1"
+            title="Qty or weight"
+            placeholder="Qty"
+          />
+          <input
+            id="looseAmount"
+            type="number"
+            step="0.01"
+            min="0.01"
+            placeholder="Amount ₹"
+          />
+          <button type="button" class="btn-secondary btn-sm" id="addLooseBtn" style="padding:8px 10px;">
+            + Loose
+          </button>
         </div>
 
         <div class="bill-table-wrap">
@@ -888,6 +1111,32 @@
 
       <div class="history-list" id="historyList">
         <div style="padding:12px;font-size:0.8rem;color:#94a3b8;">Loading bills...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shop Profile Settings Modal -->
+  <div class="modal-backdrop" id="settingsModal" aria-hidden="true">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="panel-header">
+        <div class="panel-title">Shop Profile Settings</div>
+        <button type="button" class="btn-sm btn-secondary" id="closeSettingsBtn">Close</button>
+      </div>
+
+      <div class="form-stack">
+        <div>
+          <label class="field-label" for="shopNameInput">Shop Name</label>
+          <input id="shopNameInput" type="text" placeholder="e.g., Kundu Grocery Store" />
+        </div>
+        <div>
+          <label class="field-label" for="shopAddressInput">Address / Landmark</label>
+          <input id="shopAddressInput" type="text" placeholder="e.g., Kandra Main Road, Purba Bardhaman" />
+        </div>
+        <div>
+          <label class="field-label" for="shopPhoneInput">Shop Phone (optional)</label>
+          <input id="shopPhoneInput" type="tel" maxlength="15" placeholder="e.g., 9876543210" />
+        </div>
+        <button type="button" class="btn-primary" id="saveShopBtn" style="margin-top:4px;">Save Shop Profile</button>
       </div>
     </div>
   </div>
