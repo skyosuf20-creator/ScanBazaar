@@ -1,8 +1,5 @@
-import { BrowserMultiFormatReader } from "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm";
-
 const PRODUCTS_KEY = "scanbazaar_catalog_v1";
 const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
-
 
 const STARTER_PRODUCTS = [
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
@@ -22,10 +19,10 @@ let lastScannedBarcode = "";
 let lastCameraCode = "";
 let lastCameraTime = 0;
 
-let codeReader = null;
-let cameraControls = null;
+let mediaStream = null;
+let scanLoopTimer = null;
+let zxingReader = null;
 
-// DOM Elements
 const statusBadge = document.getElementById("statusBadge");
 const catalogCount = document.getElementById("catalogCount");
 const videoEl = document.getElementById("videoPreview");
@@ -82,9 +79,7 @@ function beep() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.085);
-  } catch {
-    // Ignore audio restriction before interaction
-  }
+  } catch {}
 }
 
 function setFeedback(text) {
@@ -115,7 +110,7 @@ function addItemToBill(product) {
 }
 
 function processInput(rawValue, isFromCamera = false) {
-  const code = rawValue.trim();
+  const code = String(rawValue || "").trim();
   if (!code) return;
 
   const now = Date.now();
@@ -142,7 +137,7 @@ function processInput(rawValue, isFromCamera = false) {
     lastCameraTime = now;
     beep();
     document.getElementById("prodCode").value = code;
-    setFeedback(`New barcode ${code} — enter name & price below to save.`);
+    setFeedback(`New barcode ${code} — enter name & price below.`);
     return;
   }
 
@@ -163,10 +158,10 @@ function renderCatalog(query = "") {
     (p) => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q)
   );
 
-  catalogCount.textContent = `${catalog.length} items saved`;
+  catalogCount.textContent = `${catalog.length} items`;
 
   if (list.length === 0) {
-    catalogList.innerHTML = `<div style="padding:12px;font-size:0.82rem;color:#6b7280;">No matching product in catalog.</div>`;
+    catalogList.innerHTML = `<div style="padding:10px;font-size:0.8rem;color:#6b7280;">No matching product in catalog.</div>`;
     return;
   }
 
@@ -174,11 +169,11 @@ function renderCatalog(query = "") {
     .map(
       (p) => `
       <div class="catalog-row">
-        <div style="min-width:0;">
-          <div style="font-weight:600;font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
+        <div style="min-width:0;flex:1;">
+          <div style="font-weight:600;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
           <div class="catalog-meta">${esc(p.code)} • ₹${Number(p.price).toFixed(2)}</div>
         </div>
-        <button type="button" class="btn-sm" data-quick-add="${escAttr(p.code)}">+ Add</button>
+        <button type="button" class="btn-sm" style="flex-shrink:0;" data-quick-add="${escAttr(p.code)}">+ Add</button>
       </div>
     `
     )
@@ -189,7 +184,7 @@ function renderBill() {
   invoiceLabel.textContent = `Bill #${invoiceNo}`;
 
   if (cart.length === 0) {
-    billTableBody.innerHTML = `<tr><td colspan="5" style="padding:18px 8px;color:#6b7280;text-align:center;">Scan a barcode or tap + Add to build bill</td></tr>`;
+    billTableBody.innerHTML = `<tr><td colspan="4" style="padding:16px 8px;color:#6b7280;text-align:center;">Scan a barcode or tap + Add to build bill</td></tr>`;
     grandTotalText.textContent = "₹0.00";
     billSummaryMeta.textContent = "0 items";
     return;
@@ -205,18 +200,20 @@ function renderBill() {
       totalQty += item.qty;
       return `
         <tr>
-          <td><strong>${esc(item.name)}</strong></td>
-          <td>₹${item.price.toFixed(2)}</td>
-          <td>
+          <td class="col-item">
+            <div style="font-weight:600;">${esc(item.name)}</div>
+            <div style="font-size:0.72rem;color:#6b7280;">₹${item.price.toFixed(2)} each</div>
+          </td>
+          <td class="col-qty">
             <div class="qty-control">
               <button type="button" data-dec="${idx}">−</button>
               <span>${item.qty}</span>
               <button type="button" data-inc="${idx}">+</button>
             </div>
           </td>
-          <td><strong>₹${lineTotal.toFixed(2)}</strong></td>
-          <td class="no-print">
-            <button type="button" class="btn-sm btn-danger" data-remove="${idx}">×</button>
+          <td class="col-amt"><strong>₹${lineTotal.toFixed(2)}</strong></td>
+          <td class="col-del no-print">
+            <button type="button" class="btn-sm btn-danger" style="padding:2px 6px;" data-remove="${idx}">×</button>
           </td>
         </tr>
       `;
@@ -237,6 +234,91 @@ function esc(val) {
 
 function escAttr(val) {
   return esc(val).replaceAll("'", "&#39;");
+}
+
+// Camera Start & Stop (Native BarcodeDetector first, ZXing fallback second)
+async function startCameraScanner() {
+  stopCameraScanner();
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    viewportMsg.textContent = "Camera API not supported in this browser.";
+    return;
+  }
+
+  try {
+    viewportMsg.textContent = "Opening rear camera...";
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      }
+    });
+
+    videoEl.srcObject = mediaStream;
+    await videoEl.play();
+
+    viewportMsg.style.display = "none";
+    videoEl.style.display = "block";
+    scanGuide.style.display = "block";
+    statusBadge.textContent = "Camera Live";
+    statusBadge.classList.add("active");
+
+    if ("BarcodeDetector" in window) {
+      const detector = new window.BarcodeDetector({
+        formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "qr_code"]
+      });
+
+      scanLoopTimer = setInterval(async () => {
+        if (!mediaStream || videoEl.readyState < 2) return;
+        try {
+          const barcodes = await detector.detect(videoEl);
+          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
+            processInput(barcodes[0].rawValue, true);
+          }
+        } catch {}
+      }, 280);
+    } else if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+      zxingReader = new window.ZXing.BrowserMultiFormatReader();
+      zxingReader.decodeFromVideoElementContinuously(videoEl, (result) => {
+        if (result && result.text) {
+          processInput(result.text, true);
+        }
+      });
+    } else {
+      setFeedback("Camera open, but barcode decoder failed to load.");
+    }
+  } catch (err) {
+    stopCameraScanner();
+    const reason = err && err.name ? err.name : "Permission denied";
+    viewportMsg.textContent = `Camera error (${reason}). Check Chrome site permissions.`;
+    statusBadge.textContent = "Camera Error";
+  }
+}
+
+function stopCameraScanner() {
+  if (scanLoopTimer) {
+    clearInterval(scanLoopTimer);
+    scanLoopTimer = null;
+  }
+  if (zxingReader) {
+    try {
+      zxingReader.reset();
+    } catch {}
+    zxingReader = null;
+  }
+  if (mediaStream) {
+    mediaStream.getTracks().forEach((track) => track.stop());
+    mediaStream = null;
+  }
+  videoEl.srcObject = null;
+  videoEl.style.display = "none";
+  scanGuide.style.display = "none";
+  viewportMsg.style.display = "block";
+  viewportMsg.textContent = "Camera is off. Tap Start Camera or search below.";
+  statusBadge.textContent = "Scanner Ready";
+  statusBadge.classList.remove("active");
 }
 
 // Event Listeners
@@ -352,53 +434,8 @@ document.getElementById("saveProdBtn").addEventListener("click", () => {
   document.getElementById("prodPrice").value = "";
 });
 
-document.getElementById("startCamBtn").addEventListener("click", async () => {
-  try {
-    if (!codeReader) codeReader = new BrowserMultiFormatReader();
-    viewportMsg.style.display = "none";
-    videoEl.style.display = "block";
-    scanGuide.style.display = "block";
-    statusBadge.textContent = "Camera Live";
-    statusBadge.classList.add("active");
+document.getElementById("startCamBtn").addEventListener("click", startCameraScanner);
+document.getElementById("stopCamBtn").addEventListener("click", stopCameraScanner);
 
-    cameraControls = await codeReader.decodeFromConstraints(
-      {
-        video: {
-          facingMode: { ideal: "environment" },
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      },
-      videoEl,
-      (result) => {
-        if (result) {
-          processInput(result.getText(), true);
-        }
-      }
-    );
-  } catch {
-    videoEl.style.display = "none";
-    scanGuide.style.display = "none";
-    viewportMsg.style.display = "block";
-    viewportMsg.textContent = "Camera access denied or unavailable. Ensure HTTPS is active.";
-    statusBadge.textContent = "Camera Blocked";
-    statusBadge.classList.remove("active");
-  }
-});
-
-document.getElementById("stopCamBtn").addEventListener("click", () => {
-  if (cameraControls) {
-    cameraControls.stop();
-    cameraControls = null;
-  }
-  videoEl.style.display = "none";
-  scanGuide.style.display = "none";
-  viewportMsg.style.display = "block";
-  viewportMsg.textContent = "Camera stopped.";
-  statusBadge.textContent = "Scanner Ready";
-  statusBadge.classList.remove("active");
-});
-
-// Initial Render
 renderCatalog();
 renderBill();
