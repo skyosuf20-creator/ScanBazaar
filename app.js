@@ -1,3 +1,9 @@
+// ==========================================
+// SUPABASE CONFIG (Change key/URL here later)
+// ==========================================
+const SUPABASE_URL = "https://khkdxkivxogfdyhhdrya.supabase.co";
+const SUPABASE_ANON_KEY = "PASTE_PUBLISHABLE_OR_ANON_KEY_HERE";
+
 const PRODUCTS_KEY = "scanbazaar_catalog_v1";
 const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
 
@@ -10,6 +16,14 @@ const STARTER_PRODUCTS = [
   { code: "LOOSE-RICE-1KG", name: "Miniket Rice (1 kg)", price: 58 },
   { code: "LOOSE-DAL-1KG", name: "Masoor Dal (1 kg)", price: 110 }
 ];
+
+const sbClient =
+  window.supabase &&
+  SUPABASE_URL.startsWith("https://") &&
+  SUPABASE_ANON_KEY &&
+  !SUPABASE_ANON_KEY.startsWith("PASTE_")
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
 
 let catalog = loadCatalog();
 let invoiceNo = loadInvoiceNumber();
@@ -87,6 +101,77 @@ function updateLiveClock() {
   billDateText.textContent = getFormattedDateTime();
 }
 
+// ==========================================
+// SUPABASE SYNC FUNCTIONS
+// ==========================================
+async function syncProductToSupabase(product) {
+  if (!sbClient || !navigator.onLine) return;
+  const { error } = await sbClient
+    .from("products")
+    .upsert(
+      {
+        barcode: product.code,
+        name: product.name,
+        price: Number(product.price),
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "barcode" }
+    );
+  if (error) {
+    console.error("Supabase product sync error:", error.message);
+  }
+}
+
+async function pullProductsFromSupabase() {
+  if (!sbClient || !navigator.onLine) return;
+  const { data, error } = await sbClient
+    .from("products")
+    .select("barcode, name, price")
+    .order("updated_at", { ascending: false });
+
+  if (error) {
+    console.error("Supabase product fetch error:", error.message);
+    return;
+  }
+
+  if (Array.isArray(data) && data.length > 0) {
+    const cloudMap = new Map(catalog.map((p) => [p.code.toLowerCase(), p]));
+    data.forEach((row) => {
+      cloudMap.set(String(row.barcode).toLowerCase(), {
+        code: String(row.barcode),
+        name: String(row.name),
+        price: Number(row.price)
+      });
+    });
+    catalog = Array.from(cloudMap.values());
+    saveCatalog();
+    renderCatalog(searchInput.value);
+  }
+}
+
+async function saveBillToSupabase(billPayload) {
+  if (!sbClient || !navigator.onLine) return;
+  const { error } = await sbClient.from("bills").insert([billPayload]);
+  if (error) {
+    console.error("Supabase bill save error:", error.message);
+  }
+}
+
+function buildBillPayload(itemsList, modeValue, phoneValue, billNumber) {
+  const total = itemsList.reduce((sum, item) => sum + item.price * item.qty, 0);
+  return {
+    invoice_no: billNumber,
+    customer_phone: phoneValue || "",
+    payment_mode: modeValue,
+    items: itemsList,
+    total_amount: Number(total.toFixed(2)),
+    created_at: new Date().toISOString()
+  };
+}
+
+// ==========================================
+// AUDIO & BILL LOGIC
+// ==========================================
 function beep() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -275,7 +360,6 @@ function downloadReceiptImage() {
   canvas.height = height;
   const ctx = canvas.getContext("2d");
 
-  // Crisp White Receipt Paper
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 
@@ -296,7 +380,6 @@ function downloadReceiptImage() {
     78
   );
 
-  // Dashed divider
   ctx.strokeStyle = "#9ca3af";
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
@@ -305,7 +388,6 @@ function downloadReceiptImage() {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Table Headers
   ctx.fillStyle = "#111827";
   ctx.font = "bold 13px sans-serif";
   ctx.textAlign = "left";
@@ -321,7 +403,6 @@ function downloadReceiptImage() {
   ctx.lineTo(width - 20, 132);
   ctx.stroke();
 
-  // Items
   let y = 158;
   let grandTotal = 0;
 
@@ -352,7 +433,6 @@ function downloadReceiptImage() {
     y += rowHeight;
   });
 
-  // Total Footer
   ctx.strokeStyle = "#111827";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -540,9 +620,15 @@ document.getElementById("printBillBtn").addEventListener("click", () => {
     return;
   }
   const phoneVal = customerPhone.value.trim();
+  const modeVal = paymentMethod.value;
+  const currentBillNum = invoiceNo;
+  const payload = buildBillPayload(cart, modeVal, phoneVal, currentBillNum);
+
   const phonePart = phoneVal ? ` | Mob: ${phoneVal}` : "";
-  receiptMeta.textContent = `Bill #${invoiceNo} | ${getFormattedDateTime()} | ${paymentMethod.value}${phonePart}`;
+  receiptMeta.textContent = `Bill #${currentBillNum} | ${getFormattedDateTime()} | ${modeVal}${phonePart}`;
   window.print();
+
+  saveBillToSupabase(payload);
   incrementInvoiceNumber();
   cart = [];
   undoHistory = [];
@@ -569,16 +655,18 @@ document.getElementById("saveProdBtn").addEventListener("click", () => {
     return;
   }
 
+  const savedItem = { code, name, price };
   const idx = catalog.findIndex((p) => p.code.toLowerCase() === code.toLowerCase());
   if (idx >= 0) {
-    catalog[idx] = { code, name, price };
+    catalog[idx] = savedItem;
     setFeedback(`Updated: ${name} (₹${price.toFixed(2)})`);
   } else {
-    catalog.unshift({ code, name, price });
+    catalog.unshift(savedItem);
     setFeedback(`Saved: ${name} (₹${price.toFixed(2)})`);
   }
 
   saveCatalog();
+  syncProductToSupabase(savedItem);
   renderCatalog(searchInput.value);
   document.getElementById("prodCode").value = "";
   document.getElementById("prodName").value = "";
@@ -593,3 +681,4 @@ updateLiveClock();
 setInterval(updateLiveClock, 30000);
 renderCatalog();
 renderBill();
+pullProductsFromSupabase();
