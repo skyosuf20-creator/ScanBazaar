@@ -7,6 +7,13 @@ const SUPABASE_ANON_KEY = "sb_publishable_-Qb_0CM-GzGNw8cSvYj9aw_rDs1-K5e";
 const PRODUCTS_KEY = "scanbazaar_catalog_v1";
 const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
 const BILLS_CACHE_KEY = "scanbazaar_bills_cache_v1";
+const SHOP_PROFILE_KEY = "scanbazaar_shop_profile_v1";
+
+const DEFAULT_SHOP_PROFILE = {
+  name: "SCANBAZAAR",
+  address: "",
+  phone: ""
+};
 
 const STARTER_PRODUCTS = [
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
@@ -23,12 +30,22 @@ const sbClient =
   SUPABASE_URL.startsWith("https://") &&
   SUPABASE_ANON_KEY &&
   !SUPABASE_ANON_KEY.startsWith("PASTE_")
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true
+        }
+      })
     : null;
+
+let currentUser = null;
+let appInitialized = false;
+let authMode = "login"; // "login" | "signup"
 
 let catalog = loadCatalog();
 let invoiceNo = loadInvoiceNumber();
 let billsHistory = loadCachedBills();
+let shopProfile = loadShopProfile();
 let cart = [];
 let undoHistory = [];
 let lastScannedBarcode = "";
@@ -40,6 +57,23 @@ let scanLoopTimer = null;
 let zxingReader = null;
 
 // DOM Elements
+const authScreen = document.getElementById("authScreen");
+const appWorkspace = document.getElementById("appWorkspace");
+const tabLogin = document.getElementById("tabLogin");
+const tabSignup = document.getElementById("tabSignup");
+const authForm = document.getElementById("authForm");
+const authEmail = document.getElementById("authEmail");
+const authPassword = document.getElementById("authPassword");
+const authSubmitBtn = document.getElementById("authSubmitBtn");
+const authMsg = document.getElementById("authMsg");
+
+const openHistoryBtn = document.getElementById("openHistoryBtn");
+const openSettingsBtn = document.getElementById("openSettingsBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const topShopName = document.getElementById("topShopName");
+const printShopName = document.getElementById("printShopName");
+const printShopMeta = document.getElementById("printShopMeta");
+
 const statusBadge = document.getElementById("statusBadge");
 const catalogCount = document.getElementById("catalogCount");
 const viewportBox = document.getElementById("viewportBox");
@@ -60,6 +94,10 @@ const receiptMeta = document.getElementById("receiptMeta");
 const paymentMethod = document.getElementById("paymentMethod");
 const customerPhone = document.getElementById("customerPhone");
 
+const looseNameInput = document.getElementById("looseName");
+const looseQtyInput = document.getElementById("looseQty");
+const looseAmountInput = document.getElementById("looseAmount");
+
 const historyModal = document.getElementById("historyModal");
 const historyList = document.getElementById("historyList");
 const historySearchInput = document.getElementById("historySearchInput");
@@ -68,6 +106,14 @@ const todayCashVal = document.getElementById("todayCashVal");
 const todayUpiVal = document.getElementById("todayUpiVal");
 const todayUdhaarVal = document.getElementById("todayUdhaarVal");
 
+const settingsModal = document.getElementById("settingsModal");
+const shopNameInput = document.getElementById("shopNameInput");
+const shopAddressInput = document.getElementById("shopAddressInput");
+const shopPhoneInput = document.getElementById("shopPhoneInput");
+
+// ==========================================
+// STORAGE & SHOP PROFILE
+// ==========================================
 function loadCatalog() {
   try {
     const saved = localStorage.getItem(PRODUCTS_KEY);
@@ -116,6 +162,50 @@ function saveCachedBills() {
   } catch {}
 }
 
+function loadShopProfile() {
+  try {
+    const saved = localStorage.getItem(SHOP_PROFILE_KEY);
+    if (!saved) return { ...DEFAULT_SHOP_PROFILE };
+    const parsed = JSON.parse(saved);
+    return {
+      name: String(parsed.name || "").trim() || DEFAULT_SHOP_PROFILE.name,
+      address: String(parsed.address || "").trim(),
+      phone: String(parsed.phone || "").trim()
+    };
+  } catch {
+    return { ...DEFAULT_SHOP_PROFILE };
+  }
+}
+
+function saveShopProfileLocal() {
+  localStorage.setItem(SHOP_PROFILE_KEY, JSON.stringify(shopProfile));
+}
+
+function applyShopBranding() {
+  const displayName = shopProfile.name || "SCANBAZAAR";
+  topShopName.textContent = displayName;
+  printShopName.textContent = displayName.toUpperCase();
+  const metaParts = [];
+  if (shopProfile.address) metaParts.push(shopProfile.address);
+  if (shopProfile.phone) metaParts.push(`Ph: ${shopProfile.phone}`);
+  printShopMeta.textContent = metaParts.join(" | ");
+}
+
+function openSettingsModal() {
+  shopNameInput.value = shopProfile.name === "SCANBAZAAR" && !shopProfile.address && !shopProfile.phone
+    ? ""
+    : shopProfile.name;
+  shopAddressInput.value = shopProfile.address;
+  shopPhoneInput.value = shopProfile.phone;
+  settingsModal.classList.add("open");
+  settingsModal.setAttribute("aria-hidden", "false");
+}
+
+function closeSettingsModal() {
+  settingsModal.classList.remove("open");
+  settingsModal.setAttribute("aria-hidden", "true");
+}
+
 function getFormattedDateTime(isoString = null) {
   const dt = isoString ? new Date(isoString) : new Date();
   if (Number.isNaN(dt.getTime())) return "--";
@@ -144,7 +234,136 @@ function updateLiveClock() {
 }
 
 // ==========================================
-// SUPABASE SYNC FUNCTIONS (#1 & #2)
+// AUTHENTICATION (EMAIL + PASSWORD AUTO-LOGIN)
+// ==========================================
+function setAuthMessage(msg, type = "error") {
+  if (!msg) {
+    authMsg.textContent = "";
+    authMsg.className = "auth-msg";
+    return;
+  }
+  authMsg.textContent = msg;
+  authMsg.className = `auth-msg ${type}`;
+}
+
+function switchAuthTab(mode) {
+  authMode = mode;
+  setAuthMessage("");
+  if (mode === "login") {
+    tabLogin.classList.add("active");
+    tabSignup.classList.remove("active");
+    authPassword.setAttribute("autocomplete", "current-password");
+    authSubmitBtn.textContent = "Sign In to Counter";
+  } else {
+    tabSignup.classList.add("active");
+    tabLogin.classList.remove("active");
+    authPassword.setAttribute("autocomplete", "new-password");
+    authSubmitBtn.textContent = "Create Account & Login";
+  }
+}
+
+function showAuthenticatedUI(user) {
+  currentUser = user;
+  setAuthMessage("");
+  authScreen.style.display = "none";
+  appWorkspace.style.display = "grid";
+  openHistoryBtn.style.display = "inline-flex";
+  openSettingsBtn.style.display = "inline-flex";
+  logoutBtn.style.display = "inline-flex";
+  statusBadge.textContent = "Scanner Ready";
+
+  if (!appInitialized) {
+    appInitialized = true;
+    updateLiveClock();
+    setInterval(updateLiveClock, 30000);
+    renderCatalog();
+    renderBill();
+  }
+
+  pullProductsFromSupabase();
+  syncInvoiceNumberFromSupabase();
+  pullBillsFromSupabase();
+  pullShopProfileFromSupabase();
+}
+
+function showLoggedOutUI() {
+  currentUser = null;
+  stopCameraScanner();
+  appWorkspace.style.display = "none";
+  openHistoryBtn.style.display = "none";
+  openSettingsBtn.style.display = "none";
+  logoutBtn.style.display = "none";
+  authScreen.style.display = "flex";
+  statusBadge.textContent = "Signed Out";
+  statusBadge.classList.remove("active");
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  setAuthMessage("");
+
+  if (!sbClient) {
+    setAuthMessage("Supabase client not configured properly.", "error");
+    return;
+  }
+
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+
+  if (!email || password.length < 6) {
+    setAuthMessage("Enter a valid email and password (min 6 chars).", "error");
+    return;
+  }
+
+  authSubmitBtn.disabled = true;
+  authSubmitBtn.textContent = authMode === "login" ? "Signing in..." : "Creating account...";
+
+  try {
+    if (authMode === "login") {
+      const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        setAuthMessage(error.message || "Sign in failed.", "error");
+        return;
+      }
+      if (data && data.session && data.session.user) {
+        showAuthenticatedUI(data.session.user);
+      }
+    } else {
+      const { data, error } = await sbClient.auth.signUp({ email, password });
+      if (error) {
+        setAuthMessage(error.message || "Could not create account.", "error");
+        return;
+      }
+      if (data && data.session && data.session.user) {
+        showAuthenticatedUI(data.session.user);
+      } else {
+        // Fallback if email confirmation is enabled in Supabase Auth settings
+        const signInRes = await sbClient.auth.signInWithPassword({ email, password });
+        if (signInRes.data && signInRes.data.session && signInRes.data.session.user) {
+          showAuthenticatedUI(signInRes.data.session.user);
+        } else {
+          setAuthMessage(
+            "Account created. Disable 'Confirm email' in Supabase Auth if you want instant auto-login.",
+            "info"
+          );
+        }
+      }
+    }
+  } finally {
+    authSubmitBtn.disabled = false;
+    switchAuthTab(authMode);
+  }
+}
+
+async function handleLogout() {
+  if (sbClient) {
+    await sbClient.auth.signOut();
+  }
+  showLoggedOutUI();
+}
+
+// ==========================================
+// SUPABASE SYNC FUNCTIONS
 // ==========================================
 async function syncProductToSupabase(product) {
   if (!sbClient || !navigator.onLine) return;
@@ -261,6 +480,48 @@ async function saveBillToSupabase(billPayload) {
     console.error("Supabase bill save error:", error.message);
   } else {
     pullBillsFromSupabase();
+  }
+}
+
+async function pullShopProfileFromSupabase() {
+  if (!sbClient || !navigator.onLine || !currentUser) return;
+  const { data, error } = await sbClient
+    .from("shop_settings")
+    .select("shop_name, address, phone")
+    .limit(1);
+
+  if (error) {
+    console.warn("Shop settings sync skipped:", error.message);
+    return;
+  }
+
+  if (Array.isArray(data) && data.length > 0) {
+    const row = data[0];
+    shopProfile = {
+      name: String(row.shop_name || "").trim() || shopProfile.name || "SCANBAZAAR",
+      address: String(row.address || "").trim(),
+      phone: String(row.phone || "").trim()
+    };
+    saveShopProfileLocal();
+    applyShopBranding();
+  }
+}
+
+async function saveShopProfileToSupabase(profile) {
+  if (!sbClient || !navigator.onLine || !currentUser) return;
+  const { error } = await sbClient
+    .from("shop_settings")
+    .upsert(
+      {
+        shop_name: profile.name,
+        address: profile.address,
+        phone: profile.phone,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: "shop_name" }
+    );
+  if (error) {
+    console.warn("Shop settings cloud save error:", error.message);
   }
 }
 
@@ -403,6 +664,44 @@ function addItemToBill(product) {
   renderBill();
 }
 
+function addLooseItemToBill() {
+  const rawName = looseNameInput.value.trim();
+  const qty = parseFloat(looseQtyInput.value);
+  const amount = parseFloat(looseAmountInput.value);
+
+  if (!rawName || Number.isNaN(qty) || qty <= 0 || Number.isNaN(amount) || amount <= 0) {
+    setFeedback("Enter loose item name, qty, and total amount.");
+    return;
+  }
+
+  const unitPrice = amount / qty;
+  const label = qty !== 1 ? `${rawName} (${qty})` : rawName;
+
+  snapshotCart();
+  cart.push({
+    code: `LOOSE-${Date.now()}`,
+    name: label,
+    price: Number(unitPrice.toFixed(4)),
+    qty: 1,
+    displayTotal: Number(amount.toFixed(2))
+  });
+
+  beep();
+  setFeedback(`Added loose item: ${label} — ₹${amount.toFixed(2)}`);
+  renderBill();
+
+  looseNameInput.value = "";
+  looseQtyInput.value = "1";
+  looseAmountInput.value = "";
+}
+
+function getLineTotal(item) {
+  if (typeof item.displayTotal === "number" && item.qty === 1) {
+    return item.displayTotal;
+  }
+  return item.price * item.qty;
+}
+
 function processInput(rawValue, isFromCamera = false) {
   const code = String(rawValue || "").trim();
   if (!code) return;
@@ -489,14 +788,14 @@ function renderBill() {
 
   billTableBody.innerHTML = cart
     .map((item, idx) => {
-      const lineTotal = item.price * item.qty;
+      const lineTotal = getLineTotal(item);
       total += lineTotal;
       totalQty += item.qty;
       return `
         <tr>
           <td class="col-item">
             <div style="font-weight:600;">${esc(item.name)}</div>
-            <div style="font-size:0.72rem;color:#94a3b8;">₹${item.price.toFixed(2)} each</div>
+            <div style="font-size:0.72rem;color:#94a3b8;">₹${lineTotal.toFixed(2)} / ${item.qty}u</div>
           </td>
           <td class="col-qty">
             <div class="qty-control">
@@ -537,9 +836,10 @@ function downloadReceiptImage() {
     return;
   }
 
+  const hasSubHeader = Boolean(shopProfile.address || shopProfile.phone);
   const width = 440;
   const rowHeight = 36;
-  const headerHeight = 165;
+  const headerHeight = hasSubHeader ? 185 : 165;
   const footerHeight = 110;
   const height = headerHeight + cart.length * rowHeight + footerHeight;
 
@@ -553,49 +853,64 @@ function downloadReceiptImage() {
 
   ctx.fillStyle = "#111827";
   ctx.textAlign = "center";
-  ctx.font = "bold 22px sans-serif";
-  ctx.fillText("SCANBAZAAR", width / 2, 36);
+  ctx.font = "bold 21px sans-serif";
+  ctx.fillText((shopProfile.name || "SCANBAZAAR").toUpperCase(), width / 2, 34);
 
-  ctx.font = "13px sans-serif";
+  let cursorY = 54;
+  if (hasSubHeader) {
+    ctx.font = "11px sans-serif";
+    ctx.fillStyle = "#4b5563";
+    const subLine = [shopProfile.address, shopProfile.phone ? `Ph: ${shopProfile.phone}` : ""]
+      .filter(Boolean)
+      .join("  |  ");
+    ctx.fillText(subLine.slice(0, 56), width / 2, cursorY);
+    cursorY += 18;
+  }
+
+  ctx.font = "12.5px sans-serif";
   ctx.fillStyle = "#4b5563";
   const nowStr = getFormattedDateTime();
-  ctx.fillText(`Bill #${invoiceNo}  |  ${nowStr}`, width / 2, 58);
+  ctx.fillText(`Bill #${invoiceNo}  |  ${nowStr}`, width / 2, cursorY);
+  cursorY += 20;
 
   const phoneVal = customerPhone.value.trim();
   ctx.fillText(
     phoneVal ? `Customer: ${phoneVal}  |  Mode: ${paymentMethod.value}` : `Payment Mode: ${paymentMethod.value}`,
     width / 2,
-    78
+    cursorY
   );
 
+  const dividerY = cursorY + 18;
   ctx.strokeStyle = "#9ca3af";
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.moveTo(20, 96);
-  ctx.lineTo(width - 20, 96);
+  ctx.moveTo(20, dividerY);
+  ctx.lineTo(width - 20, dividerY);
   ctx.stroke();
   ctx.setLineDash([]);
 
+  const headY = dividerY + 26;
   ctx.fillStyle = "#111827";
   ctx.font = "bold 13px sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("ITEM", 22, 122);
+  ctx.fillText("ITEM", 22, headY);
   ctx.textAlign = "center";
-  ctx.fillText("QTY", 275, 122);
+  ctx.fillText("QTY", 275, headY);
   ctx.textAlign = "right";
-  ctx.fillText("AMOUNT", width - 22, 122);
+  ctx.fillText("AMOUNT", width - 22, headY);
 
+  const lineY = headY + 10;
   ctx.strokeStyle = "#d1d5db";
   ctx.beginPath();
-  ctx.moveTo(20, 132);
-  ctx.lineTo(width - 20, 132);
+  ctx.moveTo(20, lineY);
+  ctx.lineTo(width - 20, lineY);
   ctx.stroke();
 
-  let y = 158;
+  let y = lineY + 26;
   let grandTotal = 0;
 
   cart.forEach((item) => {
-    const lineTotal = item.price * item.qty;
+    const lineTotal = getLineTotal(item);
     grandTotal += lineTotal;
 
     const shortName = item.name.length > 26 ? item.name.slice(0, 25) + "…" : item.name;
@@ -607,7 +922,7 @@ function downloadReceiptImage() {
 
     ctx.fillStyle = "#6b7280";
     ctx.font = "11px sans-serif";
-    ctx.fillText(`₹${item.price.toFixed(2)} each`, 22, y + 14);
+    ctx.fillText(`₹${(lineTotal / Math.max(1, item.qty)).toFixed(2)} each`, 22, y + 14);
 
     ctx.fillStyle = "#111827";
     ctx.font = "13px sans-serif";
@@ -739,6 +1054,38 @@ function stopCameraScanner() {
 }
 
 // Event Listeners
+tabLogin.addEventListener("click", () => switchAuthTab("login"));
+tabSignup.addEventListener("click", () => switchAuthTab("signup"));
+authForm.addEventListener("submit", handleAuthSubmit);
+logoutBtn.addEventListener("click", handleLogout);
+
+openSettingsBtn.addEventListener("click", openSettingsModal);
+document.getElementById("closeSettingsBtn").addEventListener("click", closeSettingsModal);
+settingsModal.addEventListener("click", (e) => {
+  if (e.target === settingsModal) closeSettingsModal();
+});
+
+document.getElementById("saveShopBtn").addEventListener("click", () => {
+  const nameVal = shopNameInput.value.trim() || "SCANBAZAAR";
+  const addrVal = shopAddressInput.value.trim();
+  const phoneVal = shopPhoneInput.value.trim();
+
+  shopProfile = { name: nameVal, address: addrVal, phone: phoneVal };
+  saveShopProfileLocal();
+  applyShopBranding();
+  saveShopProfileToSupabase(shopProfile);
+  closeSettingsModal();
+  setFeedback(`Shop profile saved: ${shopProfile.name}`);
+});
+
+document.getElementById("addLooseBtn").addEventListener("click", addLooseItemToBill);
+looseAmountInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    addLooseItemToBill();
+  }
+});
+
 searchInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
@@ -752,7 +1099,7 @@ searchInput.addEventListener("input", () => {
 
 paymentMethod.addEventListener("change", renderBill);
 
-document.getElementById("openHistoryBtn").addEventListener("click", openHistoryModal);
+openHistoryBtn.addEventListener("click", openHistoryModal);
 document.getElementById("closeHistoryBtn").addEventListener("click", closeHistoryModal);
 document.getElementById("refreshHistoryBtn").addEventListener("click", pullBillsFromSupabase);
 historySearchInput.addEventListener("input", renderHistoryModal);
@@ -845,10 +1192,17 @@ document.getElementById("printBillBtn").addEventListener("click", () => {
     setFeedback("Add at least one item before printing.");
     return;
   }
+  applyShopBranding();
   const phoneVal = customerPhone.value.trim();
   const modeVal = paymentMethod.value;
   const currentBillNum = invoiceNo;
-  const payload = buildBillPayload(cart, modeVal, phoneVal, currentBillNum);
+  const normalizedItems = cart.map((it) => ({
+    code: it.code,
+    name: it.name,
+    price: Number(getLineTotal(it).toFixed(2)) / Math.max(1, it.qty),
+    qty: it.qty
+  }));
+  const payload = buildBillPayload(normalizedItems, modeVal, phoneVal, currentBillNum);
 
   const phonePart = phoneVal ? ` | Mob: ${phoneVal}` : "";
   receiptMeta.textContent = `Bill #${currentBillNum} | ${getFormattedDateTime()} | ${modeVal}${phonePart}`;
@@ -902,11 +1256,25 @@ document.getElementById("saveProdBtn").addEventListener("click", () => {
 document.getElementById("startCamBtn").addEventListener("click", startCameraScanner);
 document.getElementById("stopCamBtn").addEventListener("click", stopCameraScanner);
 
-// Initial setup
-updateLiveClock();
-setInterval(updateLiveClock, 30000);
-renderCatalog();
-renderBill();
-pullProductsFromSupabase();
-syncInvoiceNumberFromSupabase();
-pullBillsFromSupabase();
+// Bootstrap Session
+applyShopBranding();
+
+if (sbClient) {
+  sbClient.auth.getSession().then(({ data }) => {
+    if (data && data.session && data.session.user) {
+      showAuthenticatedUI(data.session.user);
+    } else {
+      showLoggedOutUI();
+    }
+  });
+
+  sbClient.auth.onAuthStateChange((_event, session) => {
+    if (session && session.user) {
+      showAuthenticatedUI(session.user);
+    } else {
+      showLoggedOutUI();
+    }
+  });
+} else {
+  showAuthenticatedUI(null);
+}
