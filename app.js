@@ -23,10 +23,14 @@ let mediaStream = null;
 let scanLoopTimer = null;
 let zxingReader = null;
 
+// DOM Elements
 const statusBadge = document.getElementById("statusBadge");
 const catalogCount = document.getElementById("catalogCount");
+const viewportBox = document.getElementById("viewportBox");
 const videoEl = document.getElementById("videoPreview");
 const scanGuide = document.getElementById("scanGuide");
+const scannerIdleUi = document.getElementById("scannerIdleUi");
+const stopCamBtn = document.getElementById("stopCamBtn");
 const viewportMsg = document.getElementById("viewportMsg");
 const feedbackText = document.getElementById("feedbackText");
 const searchInput = document.getElementById("searchInput");
@@ -35,8 +39,10 @@ const billTableBody = document.getElementById("billTableBody");
 const grandTotalText = document.getElementById("grandTotalText");
 const billSummaryMeta = document.getElementById("billSummaryMeta");
 const invoiceLabel = document.getElementById("invoiceLabel");
+const billDateText = document.getElementById("billDateText");
 const receiptMeta = document.getElementById("receiptMeta");
 const paymentMethod = document.getElementById("paymentMethod");
+const customerPhone = document.getElementById("customerPhone");
 
 function loadCatalog() {
   try {
@@ -64,6 +70,21 @@ function incrementInvoiceNumber() {
   invoiceNo += 1;
   localStorage.setItem(INVOICE_NO_KEY, String(invoiceNo));
   invoiceLabel.textContent = `Bill #${invoiceNo}`;
+}
+
+function getFormattedDateTime() {
+  return new Date().toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true
+  });
+}
+
+function updateLiveClock() {
+  billDateText.textContent = getFormattedDateTime();
 }
 
 function beep() {
@@ -161,7 +182,7 @@ function renderCatalog(query = "") {
   catalogCount.textContent = `${catalog.length} items`;
 
   if (list.length === 0) {
-    catalogList.innerHTML = `<div style="padding:10px;font-size:0.8rem;color:#6b7280;">No matching product in catalog.</div>`;
+    catalogList.innerHTML = `<div style="padding:10px;font-size:0.8rem;color:#94a3b8;">No matching product in catalog.</div>`;
     return;
   }
 
@@ -173,7 +194,7 @@ function renderCatalog(query = "") {
           <div style="font-weight:600;font-size:0.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(p.name)}</div>
           <div class="catalog-meta">${esc(p.code)} • ₹${Number(p.price).toFixed(2)}</div>
         </div>
-        <button type="button" class="btn-sm" style="flex-shrink:0;" data-quick-add="${escAttr(p.code)}">+ Add</button>
+        <button type="button" class="btn-sm btn-secondary" style="flex-shrink:0;" data-quick-add="${escAttr(p.code)}">+ Add</button>
       </div>
     `
     )
@@ -184,7 +205,7 @@ function renderBill() {
   invoiceLabel.textContent = `Bill #${invoiceNo}`;
 
   if (cart.length === 0) {
-    billTableBody.innerHTML = `<tr><td colspan="4" style="padding:16px 8px;color:#6b7280;text-align:center;">Scan a barcode or tap + Add to build bill</td></tr>`;
+    billTableBody.innerHTML = `<tr><td colspan="4" style="padding:18px 8px;color:#94a3b8;text-align:center;">Scan a barcode or tap + Add to build bill</td></tr>`;
     grandTotalText.textContent = "₹0.00";
     billSummaryMeta.textContent = "0 items";
     return;
@@ -202,7 +223,7 @@ function renderBill() {
         <tr>
           <td class="col-item">
             <div style="font-weight:600;">${esc(item.name)}</div>
-            <div style="font-size:0.72rem;color:#6b7280;">₹${item.price.toFixed(2)} each</div>
+            <div style="font-size:0.72rem;color:#94a3b8;">₹${item.price.toFixed(2)} each</div>
           </td>
           <td class="col-qty">
             <div class="qty-control">
@@ -236,7 +257,131 @@ function escAttr(val) {
   return esc(val).replaceAll("'", "&#39;");
 }
 
-// Camera Start & Stop (Native BarcodeDetector first, ZXing fallback second)
+// Direct PNG Receipt Generator & Downloader
+function downloadReceiptImage() {
+  if (cart.length === 0) {
+    setFeedback("Add at least one item before downloading.");
+    return;
+  }
+
+  const width = 440;
+  const rowHeight = 36;
+  const headerHeight = 165;
+  const footerHeight = 110;
+  const height = headerHeight + cart.length * rowHeight + footerHeight;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+
+  // Crisp White Receipt Paper
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = "#111827";
+  ctx.textAlign = "center";
+  ctx.font = "bold 22px sans-serif";
+  ctx.fillText("SCANBAZAAR", width / 2, 36);
+
+  ctx.font = "13px sans-serif";
+  ctx.fillStyle = "#4b5563";
+  const nowStr = getFormattedDateTime();
+  ctx.fillText(`Bill #${invoiceNo}  |  ${nowStr}`, width / 2, 58);
+
+  const phoneVal = customerPhone.value.trim();
+  ctx.fillText(
+    phoneVal ? `Customer: ${phoneVal}  |  Mode: ${paymentMethod.value}` : `Payment Mode: ${paymentMethod.value}`,
+    width / 2,
+    78
+  );
+
+  // Dashed divider
+  ctx.strokeStyle = "#9ca3af";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(20, 96);
+  ctx.lineTo(width - 20, 96);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Table Headers
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 13px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("ITEM", 22, 122);
+  ctx.textAlign = "center";
+  ctx.fillText("QTY", 275, 122);
+  ctx.textAlign = "right";
+  ctx.fillText("AMOUNT", width - 22, 122);
+
+  ctx.strokeStyle = "#d1d5db";
+  ctx.beginPath();
+  ctx.moveTo(20, 132);
+  ctx.lineTo(width - 20, 132);
+  ctx.stroke();
+
+  // Items
+  let y = 158;
+  let grandTotal = 0;
+
+  cart.forEach((item) => {
+    const lineTotal = item.price * item.qty;
+    grandTotal += lineTotal;
+
+    const shortName = item.name.length > 26 ? item.name.slice(0, 25) + "…" : item.name;
+
+    ctx.fillStyle = "#111827";
+    ctx.font = "600 13px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(shortName, 22, y);
+
+    ctx.fillStyle = "#6b7280";
+    ctx.font = "11px sans-serif";
+    ctx.fillText(`₹${item.price.toFixed(2)} each`, 22, y + 14);
+
+    ctx.fillStyle = "#111827";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(item.qty), 275, y + 4);
+
+    ctx.font = "bold 13px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`₹${lineTotal.toFixed(2)}`, width - 22, y + 4);
+
+    y += rowHeight;
+  });
+
+  // Total Footer
+  ctx.strokeStyle = "#111827";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(20, y);
+  ctx.lineTo(width - 20, y);
+  ctx.stroke();
+
+  ctx.fillStyle = "#111827";
+  ctx.font = "bold 18px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("GRAND TOTAL", 22, y + 32);
+
+  ctx.textAlign = "right";
+  ctx.fillText(`₹${grandTotal.toFixed(2)}`, width - 22, y + 32);
+
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "12px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Thank you for shopping with us!", width / 2, y + 72);
+
+  const link = document.createElement("a");
+  link.download = `ScanBazaar_Bill_${invoiceNo}.png`;
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+
+  setFeedback(`Downloaded ScanBazaar_Bill_${invoiceNo}.png`);
+}
+
+// Camera Scanner
 async function startCameraScanner() {
   stopCameraScanner();
 
@@ -259,9 +404,11 @@ async function startCameraScanner() {
     videoEl.srcObject = mediaStream;
     await videoEl.play();
 
-    viewportMsg.style.display = "none";
+    scannerIdleUi.style.display = "none";
     videoEl.style.display = "block";
     scanGuide.style.display = "block";
+    stopCamBtn.style.display = "inline-flex";
+    viewportBox.classList.add("live");
     statusBadge.textContent = "Camera Live";
     statusBadge.classList.add("active");
 
@@ -292,7 +439,7 @@ async function startCameraScanner() {
   } catch (err) {
     stopCameraScanner();
     const reason = err && err.name ? err.name : "Permission denied";
-    viewportMsg.textContent = `Camera error (${reason}). Check Chrome site permissions.`;
+    viewportMsg.textContent = `Camera error (${reason}). Allow permission in Chrome.`;
     statusBadge.textContent = "Camera Error";
   }
 }
@@ -315,8 +462,10 @@ function stopCameraScanner() {
   videoEl.srcObject = null;
   videoEl.style.display = "none";
   scanGuide.style.display = "none";
-  viewportMsg.style.display = "block";
-  viewportMsg.textContent = "Camera is off. Tap Start Camera or search below.";
+  stopCamBtn.style.display = "none";
+  scannerIdleUi.style.display = "flex";
+  viewportBox.classList.remove("live");
+  viewportMsg.textContent = "Tap Start Camera to scan 12/13-digit barcodes";
   statusBadge.textContent = "Scanner Ready";
   statusBadge.classList.remove("active");
 }
@@ -378,24 +527,26 @@ document.getElementById("clearBillBtn").addEventListener("click", () => {
   if (cart.length === 0) return;
   snapshotCart();
   cart = [];
+  customerPhone.value = "";
   renderBill();
   setFeedback("Bill cleared.");
 });
+
+document.getElementById("downloadBillBtn").addEventListener("click", downloadReceiptImage);
 
 document.getElementById("printBillBtn").addEventListener("click", () => {
   if (cart.length === 0) {
     setFeedback("Add at least one item before printing.");
     return;
   }
-  const nowStr = new Date().toLocaleString("en-IN", {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
-  receiptMeta.textContent = `Bill #${invoiceNo} | ${nowStr} | Mode: ${paymentMethod.value}`;
+  const phoneVal = customerPhone.value.trim();
+  const phonePart = phoneVal ? ` | Mob: ${phoneVal}` : "";
+  receiptMeta.textContent = `Bill #${invoiceNo} | ${getFormattedDateTime()} | ${paymentMethod.value}${phonePart}`;
   window.print();
   incrementInvoiceNumber();
   cart = [];
   undoHistory = [];
+  customerPhone.value = "";
   renderBill();
 });
 
@@ -437,5 +588,8 @@ document.getElementById("saveProdBtn").addEventListener("click", () => {
 document.getElementById("startCamBtn").addEventListener("click", startCameraScanner);
 document.getElementById("stopCamBtn").addEventListener("click", stopCameraScanner);
 
+// Initial setup
+updateLiveClock();
+setInterval(updateLiveClock, 30000);
 renderCatalog();
 renderBill();
