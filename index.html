@@ -89,6 +89,13 @@
       white-space: nowrap;
     }
 
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
     .status-badge {
       font-size: 0.72rem;
       font-weight: 600;
@@ -519,6 +526,92 @@
       display: none;
     }
 
+    /* History Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 560px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .summary-box {
+      background: #0d1526;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 9px 10px;
+    }
+
+    .summary-label {
+      font-size: 0.7rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+
+    .summary-val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    .history-list {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0d1526;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .history-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .history-row:last-child {
+      border-bottom: none;
+    }
+
+    .mode-pill {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border-light);
+      color: var(--muted);
+    }
+
     /* Crisp White Thermal Print Mode */
     @media print {
       body {
@@ -526,7 +619,7 @@
         color: #000000 !important;
         font-size: 12px;
       }
-      .topbar, .scanner-panel, .no-print {
+      .topbar, .scanner-panel, .no-print, .modal-backdrop {
         display: none !important;
       }
       .workspace {
@@ -563,7 +656,16 @@
       </div>
       <div class="brand-name">ScanBazaar</div>
     </div>
-    <div class="status-badge" id="statusBadge">Scanner Ready</div>
+    <div class="topbar-right">
+      <button type="button" class="btn-sm btn-secondary" id="openHistoryBtn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        History
+      </button>
+      <div class="status-badge" id="statusBadge">Scanner Ready</div>
+    </div>
   </header>
 
   <main class="workspace">
@@ -744,6 +846,51 @@
     </div>
 
   </main>
+
+  <!-- Bill History & Daily Sales Summary Modal -->
+  <div class="modal-backdrop" id="historyModal" aria-hidden="true">
+    <div class="modal-card">
+      <div class="panel-header">
+        <div class="panel-title">Today's Sales &amp; Bill History</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn-sm btn-secondary" id="refreshHistoryBtn">Refresh</button>
+          <button type="button" class="btn-sm btn-secondary" id="closeHistoryBtn">Close</button>
+        </div>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-box">
+          <div class="summary-label">Today's Total</div>
+          <div class="summary-val" id="todayTotalVal">₹0.00</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">Today Cash</div>
+          <div class="summary-val" id="todayCashVal">₹0.00</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">Today UPI</div>
+          <div class="summary-val" id="todayUpiVal">₹0.00</div>
+        </div>
+        <div class="summary-box">
+          <div class="summary-label">Today Udhaar</div>
+          <div class="summary-val" id="todayUdhaarVal">₹0.00</div>
+        </div>
+      </div>
+
+      <div style="margin-bottom:8px;">
+        <input
+          id="historySearchInput"
+          type="text"
+          placeholder="Search bill # or customer mobile..."
+          autocomplete="off"
+        />
+      </div>
+
+      <div class="history-list" id="historyList">
+        <div style="padding:12px;font-size:0.8rem;color:#94a3b8;">Loading bills...</div>
+      </div>
+    </div>
+  </div>
 
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
