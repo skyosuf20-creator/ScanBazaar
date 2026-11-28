@@ -4,9 +4,9 @@
 const SUPABASE_URL = "https://khkdxkivxogfdyhhdrya.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_-Qb_0CM-GzGNw8cSvYj9aw_rDs1-K5e";
 
-
 const PRODUCTS_KEY = "scanbazaar_catalog_v1";
 const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
+const BILLS_CACHE_KEY = "scanbazaar_bills_cache_v1";
 
 const STARTER_PRODUCTS = [
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
@@ -28,6 +28,7 @@ const sbClient =
 
 let catalog = loadCatalog();
 let invoiceNo = loadInvoiceNumber();
+let billsHistory = loadCachedBills();
 let cart = [];
 let undoHistory = [];
 let lastScannedBarcode = "";
@@ -59,6 +60,14 @@ const receiptMeta = document.getElementById("receiptMeta");
 const paymentMethod = document.getElementById("paymentMethod");
 const customerPhone = document.getElementById("customerPhone");
 
+const historyModal = document.getElementById("historyModal");
+const historyList = document.getElementById("historyList");
+const historySearchInput = document.getElementById("historySearchInput");
+const todayTotalVal = document.getElementById("todayTotalVal");
+const todayCashVal = document.getElementById("todayCashVal");
+const todayUpiVal = document.getElementById("todayUpiVal");
+const todayUdhaarVal = document.getElementById("todayUdhaarVal");
+
 function loadCatalog() {
   try {
     const saved = localStorage.getItem(PRODUCTS_KEY);
@@ -81,14 +90,36 @@ function loadInvoiceNumber() {
   return Number.isNaN(saved) ? 1001 : saved;
 }
 
-function incrementInvoiceNumber() {
-  invoiceNo += 1;
+function setInvoiceNumber(num) {
+  const cleanNum = Math.max(1001, parseInt(num, 10) || 1001);
+  invoiceNo = cleanNum;
   localStorage.setItem(INVOICE_NO_KEY, String(invoiceNo));
   invoiceLabel.textContent = `Bill #${invoiceNo}`;
 }
 
-function getFormattedDateTime() {
-  return new Date().toLocaleString("en-IN", {
+function incrementInvoiceNumber() {
+  setInvoiceNumber(invoiceNo + 1);
+}
+
+function loadCachedBills() {
+  try {
+    const saved = localStorage.getItem(BILLS_CACHE_KEY);
+    return saved ? JSON.parse(saved) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedBills() {
+  try {
+    localStorage.setItem(BILLS_CACHE_KEY, JSON.stringify(billsHistory.slice(0, 200)));
+  } catch {}
+}
+
+function getFormattedDateTime(isoString = null) {
+  const dt = isoString ? new Date(isoString) : new Date();
+  if (Number.isNaN(dt.getTime())) return "--";
+  return dt.toLocaleString("en-IN", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -98,12 +129,22 @@ function getFormattedDateTime() {
   });
 }
 
+function isSameLocalDay(isoString, refDate = new Date()) {
+  const dt = new Date(isoString);
+  if (Number.isNaN(dt.getTime())) return false;
+  return (
+    dt.getFullYear() === refDate.getFullYear() &&
+    dt.getMonth() === refDate.getMonth() &&
+    dt.getDate() === refDate.getDate()
+  );
+}
+
 function updateLiveClock() {
   billDateText.textContent = getFormattedDateTime();
 }
 
 // ==========================================
-// SUPABASE SYNC FUNCTIONS
+// SUPABASE SYNC FUNCTIONS (#1 & #2)
 // ==========================================
 async function syncProductToSupabase(product) {
   if (!sbClient || !navigator.onLine) return;
@@ -150,11 +191,76 @@ async function pullProductsFromSupabase() {
   }
 }
 
+async function syncInvoiceNumberFromSupabase() {
+  if (!sbClient || !navigator.onLine) return;
+  const { data, error } = await sbClient
+    .from("bills")
+    .select("invoice_no")
+    .order("invoice_no", { ascending: false })
+    .limit(1);
+
+  if (error) {
+    console.error("Supabase invoice sync error:", error.message);
+    return;
+  }
+
+  if (Array.isArray(data) && data.length > 0) {
+    const maxInv = parseInt(data[0].invoice_no, 10);
+    if (!Number.isNaN(maxInv) && maxInv >= invoiceNo) {
+      setInvoiceNumber(maxInv + 1);
+    }
+  }
+}
+
+async function pullBillsFromSupabase() {
+  if (!sbClient || !navigator.onLine) {
+    renderHistoryModal();
+    return;
+  }
+
+  const { data, error } = await sbClient
+    .from("bills")
+    .select("id, invoice_no, customer_phone, payment_mode, items, total_amount, created_at")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    console.error("Supabase bills fetch error:", error.message);
+    renderHistoryModal();
+    return;
+  }
+
+  if (Array.isArray(data)) {
+    billsHistory = data.map((row) => ({
+      id: row.id || null,
+      invoice_no: Number(row.invoice_no) || 0,
+      customer_phone: row.customer_phone || "",
+      payment_mode: row.payment_mode || "Cash",
+      items: Array.isArray(row.items) ? row.items : [],
+      total_amount: Number(row.total_amount) || 0,
+      created_at: row.created_at || new Date().toISOString()
+    }));
+    saveCachedBills();
+
+    const maxInv = billsHistory.reduce((max, b) => Math.max(max, b.invoice_no || 0), 0);
+    if (maxInv >= invoiceNo) {
+      setInvoiceNumber(maxInv + 1);
+    }
+  }
+
+  renderHistoryModal();
+}
+
 async function saveBillToSupabase(billPayload) {
+  billsHistory.unshift(billPayload);
+  saveCachedBills();
+
   if (!sbClient || !navigator.onLine) return;
   const { error } = await sbClient.from("bills").insert([billPayload]);
   if (error) {
     console.error("Supabase bill save error:", error.message);
+  } else {
+    pullBillsFromSupabase();
   }
 }
 
@@ -164,10 +270,91 @@ function buildBillPayload(itemsList, modeValue, phoneValue, billNumber) {
     invoice_no: billNumber,
     customer_phone: phoneValue || "",
     payment_mode: modeValue,
-    items: itemsList,
+    items: itemsList.map((it) => ({
+      code: it.code,
+      name: it.name,
+      price: Number(it.price),
+      qty: Number(it.qty)
+    })),
     total_amount: Number(total.toFixed(2)),
     created_at: new Date().toISOString()
   };
+}
+
+// ==========================================
+// DAILY SALES SUMMARY & BILL HISTORY UI
+// ==========================================
+function renderHistoryModal() {
+  const today = new Date();
+  let todayTotal = 0;
+  let todayCash = 0;
+  let todayUpi = 0;
+  let todayUdhaar = 0;
+
+  billsHistory.forEach((b) => {
+    if (!isSameLocalDay(b.created_at, today)) return;
+    const amt = Number(b.total_amount) || 0;
+    todayTotal += amt;
+    if (b.payment_mode === "Cash") todayCash += amt;
+    else if (b.payment_mode === "UPI") todayUpi += amt;
+    else if (b.payment_mode === "Udhaar") todayUdhaar += amt;
+  });
+
+  todayTotalVal.textContent = `₹${todayTotal.toFixed(2)}`;
+  todayCashVal.textContent = `₹${todayCash.toFixed(2)}`;
+  todayUpiVal.textContent = `₹${todayUpi.toFixed(2)}`;
+  todayUdhaarVal.textContent = `₹${todayUdhaar.toFixed(2)}`;
+
+  const q = (historySearchInput ? historySearchInput.value : "").trim().toLowerCase();
+  const filtered = billsHistory.filter((b) => {
+    if (!q) return true;
+    const invMatch = String(b.invoice_no || "").toLowerCase().includes(q);
+    const phoneMatch = String(b.customer_phone || "").toLowerCase().includes(q);
+    const modeMatch = String(b.payment_mode || "").toLowerCase().includes(q);
+    return invMatch || phoneMatch || modeMatch;
+  });
+
+  if (filtered.length === 0) {
+    historyList.innerHTML = `<div style="padding:14px;font-size:0.8rem;color:#94a3b8;text-align:center;">No bills found.</div>`;
+    return;
+  }
+
+  historyList.innerHTML = filtered
+    .map((b, idx) => {
+      const itemCount = Array.isArray(b.items)
+        ? b.items.reduce((s, x) => s + (Number(x.qty) || 1), 0)
+        : 0;
+      const phonePart = b.customer_phone ? ` • ${esc(b.customer_phone)}` : "";
+      return `
+        <div class="history-row">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="font-size:0.85rem;">Bill #${esc(b.invoice_no)}</strong>
+              <span class="mode-pill">${esc(b.payment_mode || "Cash")}</span>
+              <span style="font-size:0.74rem;color:#94a3b8;">${itemCount} items${phonePart}</span>
+            </div>
+            <div style="font-size:0.72rem;color:#94a3b8;margin-top:2px;">${esc(getFormattedDateTime(b.created_at))}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+            <strong style="font-size:0.9rem;">₹${Number(b.total_amount || 0).toFixed(2)}</strong>
+            <button type="button" class="btn-sm btn-secondary" data-load-bill="${idx}">Load</button>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function openHistoryModal() {
+  historyModal.classList.add("open");
+  historyModal.setAttribute("aria-hidden", "false");
+  renderHistoryModal();
+  pullBillsFromSupabase();
+}
+
+function closeHistoryModal() {
+  historyModal.classList.remove("open");
+  historyModal.setAttribute("aria-hidden", "true");
 }
 
 // ==========================================
@@ -565,6 +752,44 @@ searchInput.addEventListener("input", () => {
 
 paymentMethod.addEventListener("change", renderBill);
 
+document.getElementById("openHistoryBtn").addEventListener("click", openHistoryModal);
+document.getElementById("closeHistoryBtn").addEventListener("click", closeHistoryModal);
+document.getElementById("refreshHistoryBtn").addEventListener("click", pullBillsFromSupabase);
+historySearchInput.addEventListener("input", renderHistoryModal);
+
+historyModal.addEventListener("click", (e) => {
+  if (e.target === historyModal) closeHistoryModal();
+});
+
+historyList.addEventListener("click", (e) => {
+  const idxAttr = e.target.getAttribute("data-load-bill");
+  if (idxAttr === null) return;
+  const q = (historySearchInput ? historySearchInput.value : "").trim().toLowerCase();
+  const filtered = billsHistory.filter((b) => {
+    if (!q) return true;
+    return (
+      String(b.invoice_no || "").toLowerCase().includes(q) ||
+      String(b.customer_phone || "").toLowerCase().includes(q) ||
+      String(b.payment_mode || "").toLowerCase().includes(q)
+    );
+  });
+  const chosen = filtered[Number(idxAttr)];
+  if (!chosen || !Array.isArray(chosen.items)) return;
+
+  snapshotCart();
+  cart = chosen.items.map((it) => ({
+    code: String(it.code || ""),
+    name: String(it.name || "Item"),
+    price: Number(it.price) || 0,
+    qty: Number(it.qty) || 1
+  }));
+  if (chosen.payment_mode) paymentMethod.value = chosen.payment_mode;
+  customerPhone.value = chosen.customer_phone || "";
+  renderBill();
+  closeHistoryModal();
+  setFeedback(`Loaded Bill #${chosen.invoice_no} into cart.`);
+});
+
 catalogList.addEventListener("click", (e) => {
   const code = e.target.getAttribute("data-quick-add");
   if (!code) return;
@@ -683,3 +908,5 @@ setInterval(updateLiveClock, 30000);
 renderCatalog();
 renderBill();
 pullProductsFromSupabase();
+syncInvoiceNumberFromSupabase();
+pullBillsFromSupabase();
