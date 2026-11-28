@@ -1,7 +1,8 @@
 import { BrowserMultiFormatReader } from "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm";
 
-const PRODUCTS_KEY = "quickledger_catalog_v2";
-const INVOICE_NO_KEY = "quickledger_invoice_seq_v2";
+const PRODUCTS_KEY = "scanbazaar_catalog_v1";
+const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
+
 
 const STARTER_PRODUCTS = [
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
