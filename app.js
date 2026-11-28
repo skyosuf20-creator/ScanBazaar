@@ -2,7 +2,8 @@
 // SUPABASE CONFIG (Change key/URL here later)
 // ==========================================
 const SUPABASE_URL = "https://khkdxkivxogfdyhhdrya.supabase.co";
-const SUPABASE_ANON_KEY = "PASTE_PUBLISHABLE_OR_ANON_KEY_HERE";
+const SUPABASE_ANON_KEY = "sb_publishable_-Qb_0CM-GzGNw8cSvYj9aw_rDs1-K5e";
+
 
 const PRODUCTS_KEY = "scanbazaar_catalog_v1";
 const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
