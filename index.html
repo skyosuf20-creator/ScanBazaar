@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#14532d" />
+  <title>QuickLedger POS — Retail Billing</title>
+  <link rel="manifest" href="./manifest.json" />
+  <style>
+    :root {
+      --bg: #f4f5f7;
+      --surface: #ffffff;
+      --surface-alt: #f9fafb;
+      --border: #d1d5db;
+      --border-strong: #9ca3af;
+      --text: #111827;
+      --muted: #4b5563;
+      --primary: #15803d;
+      --primary-dark: #14532d;
+      --primary-soft: #ecfdf5;
+      --primary-border: #a7f3d0;
+      --danger: #b91c1c;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Header */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      background: var(--primary-dark);
+      color: #ffffff;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-weight: 700;
+      font-size: 1rem;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+    }
+
+    .status-badge {
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 4px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .status-badge.active {
+      background: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: var(--primary-dark);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      max-width: 1180px;
+      margin: 14px auto;
+      padding: 0 12px 28px;
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 14px;
+      align-items: start;
+    }
+
+    @media (max-width: 840px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        margin-top: 10px;
+      }
+      /* Mobile-e Bill section upore thakbe jate scan korlei total dekha jay */
+      .bill-panel {
+        order: -1;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .panel:last-child {
+      margin-bottom: 0;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+
+    /* Camera Viewfinder */
+    .viewport {
+      background: #111827;
+      border-radius: 5px;
+      height: 165px;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+      border: 1px solid #1f2937;
+    }
+
+    .viewport video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: none;
+    }
+
+    .scan-guide {
+      position: absolute;
+      width: 78%;
+      height: 54%;
+      border: 2px solid rgba(34, 197, 94, 0.85);
+      border-radius: 4px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.32);
+      pointer-events: none;
+      display: none;
+    }
+
+    .viewport-msg {
+      color: #d1d5db;
+      font-size: 0.82rem;
+      max-width: 260px;
+      z-index: 2;
+    }
+
+    /* Buttons & Inputs */
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 9px 12px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.84rem;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+
+    button:hover {
+      background: var(--surface-alt);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-danger {
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.78rem;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 0.9rem;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+
+    /* Feedback Banner */
+    .feedback-bar {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 5px;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: var(--primary-dark);
+      font-size: 0.82rem;
+      font-weight: 500;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      min-height: 38px;
+    }
+
+    /* Quick Catalog List */
+    .catalog-list {
+      margin-top: 10px;
+      max-height: 210px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+
+    .catalog-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      gap: 8px;
+    }
+
+    .catalog-row:last-child {
+      border-bottom: none;
+    }
+
+    .catalog-meta {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    /* Bill Table */
+    .bill-table-wrap {
+      max-height: 330px;
+      overflow-y: auto;
+      border: 1px solid #e5e7eb;
+      border-radius: 5px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    th {
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      padding: 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+    }
+
+    td {
+      padding: 8px;
+      border-bottom: 1px solid #f3f4f6;
+      vertical-align: middle;
+    }
+
+    .qty-control {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .qty-control button {
+      border: none;
+      border-radius: 0;
+      padding: 3px 8px;
+      background: var(--surface-alt);
+    }
+
+    .qty-control span {
+      padding: 0 8px;
+      font-weight: 600;
+      font-size: 0.84rem;
+    }
+
+    /* Checkout Footer */
+    .checkout-box {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 2px solid var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .total-label {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .total-amount {
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    /* Add Product Form */
+    .form-stack {
+      display: grid;
+      gap: 8px;
+    }
+
+    .code-input-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    .print-header {
+      display: none;
+    }
+
+    /* Thermal Receipt Print Styling */
+    @media print {
+      body {
+        background: #ffffff;
+        font-size: 12px;
+      }
+      .topbar, .scanner-panel, .no-print {
+        display: none !important;
+      }
+      .workspace {
+        display: block;
+        margin: 0;
+        padding: 0;
+      }
+      .panel {
+        border: none;
+        padding: 0;
+      }
+      .bill-table-wrap {
+        max-height: none;
+        border: none;
+      }
+      .print-header {
+        display: block;
+        text-align: center;
+        border-bottom: 1px dashed #000000;
+        padding-bottom: 8px;
+        margin-bottom: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark">QL</div>
+      <div class="brand-name">QuickLedger POS</div>
+    </div>
+    <div class="status-badge" id="statusBadge">Scanner Ready</div>
+  </header>
+
+  <main class="workspace">
+
+    <!-- Left Column: Camera, Search & Catalog -->
+    <div class="scanner-panel">
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Barcode &amp; Quick Search</div>
+          <span style="font-size: 0.75rem; color: var(--muted);" id="catalogCount">0 items saved</span>
+        </div>
+
+        <div class="viewport">
+          <video id="videoPreview" playsinline muted></video>
+          <div class="scan-guide" id="scanGuide"></div>
+          <div class="viewport-msg" id="viewportMsg">Camera is off. Tap Start Camera or use the search box below.</div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn-primary" id="startCamBtn" type="button">Start Camera</button>
+          <button id="stopCamBtn" type="button">Stop Camera</button>
+        </div>
+
+        <div class="feedback-bar">
+          <span id="feedbackText">Ready to scan or search items</span>
+          <button class="btn-sm" id="undoBtn" type="button">Undo</button>
+        </div>
+
+        <div style="margin-top: 10px;">
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="Scan barcode (USB/Bluetooth) or search by name..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="catalog-list" id="catalogList"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">Add or Update Store Product</div>
+        </div>
+
+        <div class="form-stack">
+          <div class="code-input-group">
+            <input id="prodCode" type="text" placeholder="Barcode number or short code" />
+            <button type="button" id="fillFromScanBtn" style="white-space: nowrap;">Use Last Scan</button>
+          </div>
+          <input id="prodName" type="text" placeholder="Product name (e.g., Tata Salt 1kg)" />
+          <div style="display: grid; grid-template-columns: 1fr auto; gap: 8px;">
+            <input id="prodPrice" type="number" step="0.01" min="0" placeholder="Selling price (₹)" />
+            <button class="btn-primary" id="saveProdBtn" type="button">Save Item</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column (Top on Mobile): Active Customer Bill -->
+    <div class="bill-panel">
+      <section class="panel">
+        <div class="print-header">
+          <strong style="font-size: 15px;">QUICKLEDGER RETAIL STORE</strong><br />
+          <span id="receiptMeta" style="font-size: 11px;"></span>
+        </div>
+
+        <div class="panel-header no-print">
+          <div class="panel-title" id="invoiceLabel">Bill #1001</div>
+          <select id="paymentMethod" style="width: auto; padding: 5px 9px; font-size: 0.82rem;">
+            <option value="Cash">Cash</option>
+            <option value="UPI">UPI</option>
+            <option value="Udhaar / Due">Udhaar / Due</option>
+          </select>
+        </div>
+
+        <div class="bill-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Rate</th>
+                <th>Qty</th>
+                <th>Total</th>
+                <th class="no-print" style="width: 32px;"></th>
+              </tr>
+            </thead>
+            <tbody id="billTableBody"></tbody>
+          </table>
+        </div>
+
+        <div class="checkout-box">
+          <div>
+            <div class="total-label" id="billSummaryMeta">0 items</div>
+            <div class="total-amount" id="grandTotalText">₹0.00</div>
+          </div>
+
+          <div class="btn-row no-print" style="margin-top: 0;">
+            <button class="btn-danger" id="clearBillBtn" type="button">Clear</button>
+            <button class="btn-primary" id="printBillBtn" type="button">Print Bill</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
