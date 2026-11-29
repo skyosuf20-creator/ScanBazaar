@@ -22,8 +22,6 @@ const STARTER_PRODUCTS = [
   { code: "8901030865242", name: "Tata Salt 1kg", price: 28 },
   { code: "8901207021011", name: "Parle-G Gold Biscuits", price: 10 },
   { code: "8901063092716", name: "Britannia Good Day 100g", price: 20 },
-
-  // Grocery & Essentials
   { code: "8906007280014", name: "Fortune Sunlite Oil 1L", price: 145 },
   { code: "8901030000000", name: "Aashirvaad Atta 5kg", price: 245 },
   { code: "8904043901005", name: "Tata Salt 1kg", price: 28 },
