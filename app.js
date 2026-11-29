@@ -16,7 +16,6 @@ const DEFAULT_SHOP_PROFILE = {
 };
 
 const STARTER_PRODUCTS = [
-  // Your original 5 products
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
   { code: "8901725121015", name: "Sunfeast Dark Fantasy 75g", price: 30 },
   { code: "8901030865242", name: "Tata Salt 1kg", price: 28 },
@@ -24,7 +23,6 @@ const STARTER_PRODUCTS = [
   { code: "8901063092716", name: "Britannia Good Day 100g", price: 20 },
   { code: "8906007280014", name: "Fortune Sunlite Oil 1L", price: 145 },
   { code: "8901030000000", name: "Aashirvaad Atta 5kg", price: 245 },
-  { code: "8904043901005", name: "Tata Salt 1kg", price: 28 },
   { code: "8901786101012", name: "Everest Turmeric Powder 100g", price: 38 },
   { code: "8901786102019", name: "Everest Red Chilli Powder 100g", price: 52 },
   { code: "8901786103016", name: "Everest Coriander Powder 100g", price: 42 },
@@ -204,7 +202,20 @@ function loadCatalog() {
       localStorage.setItem(key, JSON.stringify(STARTER_PRODUCTS));
       return [...STARTER_PRODUCTS];
     }
-    return JSON.parse(saved);
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      localStorage.setItem(key, JSON.stringify(STARTER_PRODUCTS));
+      return [...STARTER_PRODUCTS];
+    }
+    const byCode = new Map(parsed.map((p) => [String(p.code).toLowerCase(), p]));
+    STARTER_PRODUCTS.forEach((sp) => {
+      if (!byCode.has(sp.code.toLowerCase())) {
+        byCode.set(sp.code.toLowerCase(), sp);
+      }
+    });
+    const merged = Array.from(byCode.values());
+    localStorage.setItem(key, JSON.stringify(merged));
+    return merged;
   } catch {
     return [...STARTER_PRODUCTS];
   }
