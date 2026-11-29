@@ -16,11 +16,69 @@ const DEFAULT_SHOP_PROFILE = {
 };
 
 const STARTER_PRODUCTS = [
+  // Your original 5 products
   { code: "8901058851201", name: "Maggi 2-Min Noodles 70g", price: 14 },
   { code: "8901725121015", name: "Sunfeast Dark Fantasy 75g", price: 30 },
   { code: "8901030865242", name: "Tata Salt 1kg", price: 28 },
   { code: "8901207021011", name: "Parle-G Gold Biscuits", price: 10 },
   { code: "8901063092716", name: "Britannia Good Day 100g", price: 20 },
+
+  // Grocery & Essentials
+  { code: "8906007280014", name: "Fortune Sunlite Oil 1L", price: 145 },
+  { code: "8901030000000", name: "Aashirvaad Atta 5kg", price: 245 },
+  { code: "8904043901005", name: "Tata Salt 1kg", price: 28 },
+  { code: "8901786101012", name: "Everest Turmeric Powder 100g", price: 38 },
+  { code: "8901786102019", name: "Everest Red Chilli Powder 100g", price: 52 },
+  { code: "8901786103016", name: "Everest Coriander Powder 100g", price: 42 },
+  { code: "8902167000115", name: "MDH Garam Masala 100g", price: 98 },
+  { code: "8904043905010", name: "Tata Sampann Moong Dal 1kg", price: 175 },
+  { code: "8901192101014", name: "Catch Black Pepper 50g", price: 75 },
+
+  // Tea & Beverages
+  { code: "8901030384119", name: "Brooke Bond Red Label Tea 250g", price: 135 },
+  { code: "8901052003014", name: "Tata Tea Premium 250g", price: 140 },
+
+  // Snacks & Biscuits
+  { code: "8904004400424", name: "Haldiram Bhujia Sev 200g", price: 60 },
+  { code: "8901063012012", name: "Britannia Good Day Butter 120g", price: 25 },
+  { code: "8901233024019", name: "Cadbury Dairy Milk 50g", price: 45 },
+
+  // Dairy
+  { code: "8901262010054", name: "Amul Butter 100g", price: 58 },
+
+  // Personal Care
+  { code: "8901314010524", name: "Colgate Strong Teeth 100g", price: 65 },
+  { code: "8901207010118", name: "Dabur Red Toothpaste 150g", price: 95 },
+  { code: "8901571004112", name: "Sensodyne Fresh Mint 75g", price: 140 },
+  { code: "8901088012116", name: "Parachute Coconut Oil 200ml", price: 85 },
+  { code: "8901207022111", name: "Dabur Amla Hair Oil 180ml", price: 90 },
+  { code: "8901030421111", name: "Clinic Plus Shampoo 175ml", price: 120 },
+  { code: "4902430752115", name: "Head & Shoulders Shampoo 180ml", price: 180 },
+  { code: "8901396321013", name: "Dettol Soap 75g", price: 40 },
+  { code: "8901030551115", name: "Lifebuoy Handwash Refill 200ml", price: 55 },
+  { code: "8901030901118", name: "Savlon Antiseptic Liquid 200ml", price: 88 },
+
+  // Household Cleaning
+  { code: "8901030695444", name: "Surf Excel Easy Wash 1kg", price: 155 },
+  { code: "8901030704412", name: "Vim Dishwash Bar 135g", price: 20 },
+  { code: "8901396342117", name: "Harpic Power Plus 500ml", price: 99 },
+  { code: "8901396332118", name: "Lizol Floor Cleaner 500ml", price: 110 },
+  { code: "8901030801111", name: "Rin Detergent Bar 250g", price: 30 },
+
+  // Pulses & Grains
+  { code: "890001000101", name: "Loose Basmati Rice 1kg", price: 95 },
+  { code: "890001000102", name: "Loose Toor Dal 1kg", price: 160 },
+  { code: "890001000103", name: "Loose Chana Dal 1kg", price: 88 },
+  { code: "890001000104", name: "Loose Sugar 1kg", price: 44 },
+  { code: "890001000105", name: "Mustard Oil 1L", price: 150 },
+  { code: "890001000106", name: "Besan 1kg", price: 90 },
+  { code: "890001000107", name: "Maida 1kg", price: 45 },
+  { code: "890001000108", name: "Suji 1kg", price: 48 },
+  { code: "890001000109", name: "Poha 1kg", price: 55 },
+  { code: "890001000110", name: "Moong Dal 1kg", price: 120 },
+  { code: "890001000111", name: "Urad Dal 1kg", price: 135 },
+  { code: "890001000112", name: "Kabuli Chana 1kg", price: 140 },
+  { code: "890001000113", name: "Rajma 1kg", price: 150 },
   { code: "LOOSE-RICE-1KG", name: "Miniket Rice (1 kg)", price: 58 },
   { code: "LOOSE-DAL-1KG", name: "Masoor Dal (1 kg)", price: 110 }
 ];
