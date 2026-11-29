@@ -4,10 +4,10 @@
 const SUPABASE_URL = "https://khkdxkivxogfdyhhdrya.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_-Qb_0CM-GzGNw8cSvYj9aw_rDs1-K5e";
 
-const PRODUCTS_KEY = "scanbazaar_catalog_v1";
-const INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
-const BILLS_CACHE_KEY = "scanbazaar_bills_cache_v1";
-const SHOP_PROFILE_KEY = "scanbazaar_shop_profile_v1";
+const BASE_PRODUCTS_KEY = "scanbazaar_catalog_v1";
+const BASE_INVOICE_NO_KEY = "scanbazaar_invoice_seq_v1";
+const BASE_BILLS_CACHE_KEY = "scanbazaar_bills_cache_v1";
+const BASE_SHOP_PROFILE_KEY = "scanbazaar_shop_profile_v1";
 
 const DEFAULT_SHOP_PROFILE = {
   name: "SCANBAZAAR",
@@ -39,13 +39,14 @@ const sbClient =
     : null;
 
 let currentUser = null;
-let appInitialized = false;
+let activeScopeKey = "guest";
+let clockTimerStarted = false;
 let authMode = "login"; // "login" | "signup"
 
-let catalog = loadCatalog();
-let invoiceNo = loadInvoiceNumber();
-let billsHistory = loadCachedBills();
-let shopProfile = loadShopProfile();
+let catalog = [];
+let invoiceNo = 1001;
+let billsHistory = [];
+let shopProfile = { ...DEFAULT_SHOP_PROFILE };
 let cart = [];
 let undoHistory = [];
 let lastScannedBarcode = "";
@@ -57,8 +58,11 @@ let scanLoopTimer = null;
 let zxingReader = null;
 
 // DOM Elements
+const bootScreen = document.getElementById("bootScreen");
 const authScreen = document.getElementById("authScreen");
 const appWorkspace = document.getElementById("appWorkspace");
+const topbarActions = document.getElementById("topbarActions");
+
 const tabLogin = document.getElementById("tabLogin");
 const tabSignup = document.getElementById("tabSignup");
 const authForm = document.getElementById("authForm");
@@ -112,13 +116,36 @@ const shopAddressInput = document.getElementById("shopAddressInput");
 const shopPhoneInput = document.getElementById("shopPhoneInput");
 
 // ==========================================
-// STORAGE & SHOP PROFILE
+// USER-SCOPED STORAGE & SHOP PROFILE
 // ==========================================
+function scopedKey(baseKey) {
+  return `${baseKey}__${activeScopeKey}`;
+}
+
+function loadUserState(user) {
+  activeScopeKey = user && user.id ? user.id : "guest";
+  catalog = loadCatalog();
+  invoiceNo = loadInvoiceNumber();
+  billsHistory = loadCachedBills();
+  shopProfile = loadShopProfile();
+  cart = [];
+  undoHistory = [];
+  lastScannedBarcode = "";
+  lastCameraCode = "";
+  lastCameraTime = 0;
+  customerPhone.value = "";
+  applyShopBranding();
+  renderCatalog(searchInput.value);
+  renderBill();
+  renderHistoryModal();
+}
+
 function loadCatalog() {
   try {
-    const saved = localStorage.getItem(PRODUCTS_KEY);
+    const key = scopedKey(BASE_PRODUCTS_KEY);
+    const saved = localStorage.getItem(key);
     if (!saved) {
-      localStorage.setItem(PRODUCTS_KEY, JSON.stringify(STARTER_PRODUCTS));
+      localStorage.setItem(key, JSON.stringify(STARTER_PRODUCTS));
       return [...STARTER_PRODUCTS];
     }
     return JSON.parse(saved);
@@ -128,18 +155,18 @@ function loadCatalog() {
 }
 
 function saveCatalog() {
-  localStorage.setItem(PRODUCTS_KEY, JSON.stringify(catalog));
+  localStorage.setItem(scopedKey(BASE_PRODUCTS_KEY), JSON.stringify(catalog));
 }
 
 function loadInvoiceNumber() {
-  const saved = parseInt(localStorage.getItem(INVOICE_NO_KEY) || "1001", 10);
+  const saved = parseInt(localStorage.getItem(scopedKey(BASE_INVOICE_NO_KEY)) || "1001", 10);
   return Number.isNaN(saved) ? 1001 : saved;
 }
 
 function setInvoiceNumber(num) {
   const cleanNum = Math.max(1001, parseInt(num, 10) || 1001);
   invoiceNo = cleanNum;
-  localStorage.setItem(INVOICE_NO_KEY, String(invoiceNo));
+  localStorage.setItem(scopedKey(BASE_INVOICE_NO_KEY), String(invoiceNo));
   invoiceLabel.textContent = `Bill #${invoiceNo}`;
 }
 
@@ -149,7 +176,7 @@ function incrementInvoiceNumber() {
 
 function loadCachedBills() {
   try {
-    const saved = localStorage.getItem(BILLS_CACHE_KEY);
+    const saved = localStorage.getItem(scopedKey(BASE_BILLS_CACHE_KEY));
     return saved ? JSON.parse(saved) : [];
   } catch {
     return [];
@@ -158,13 +185,13 @@ function loadCachedBills() {
 
 function saveCachedBills() {
   try {
-    localStorage.setItem(BILLS_CACHE_KEY, JSON.stringify(billsHistory.slice(0, 200)));
+    localStorage.setItem(scopedKey(BASE_BILLS_CACHE_KEY), JSON.stringify(billsHistory.slice(0, 200)));
   } catch {}
 }
 
 function loadShopProfile() {
   try {
-    const saved = localStorage.getItem(SHOP_PROFILE_KEY);
+    const saved = localStorage.getItem(scopedKey(BASE_SHOP_PROFILE_KEY));
     if (!saved) return { ...DEFAULT_SHOP_PROFILE };
     const parsed = JSON.parse(saved);
     return {
@@ -178,7 +205,7 @@ function loadShopProfile() {
 }
 
 function saveShopProfileLocal() {
-  localStorage.setItem(SHOP_PROFILE_KEY, JSON.stringify(shopProfile));
+  localStorage.setItem(scopedKey(BASE_SHOP_PROFILE_KEY), JSON.stringify(shopProfile));
 }
 
 function applyShopBranding() {
@@ -192,9 +219,10 @@ function applyShopBranding() {
 }
 
 function openSettingsModal() {
-  shopNameInput.value = shopProfile.name === "SCANBAZAAR" && !shopProfile.address && !shopProfile.phone
-    ? ""
-    : shopProfile.name;
+  shopNameInput.value =
+    shopProfile.name === "SCANBAZAAR" && !shopProfile.address && !shopProfile.phone
+      ? ""
+      : shopProfile.name;
   shopAddressInput.value = shopProfile.address;
   shopPhoneInput.value = shopProfile.phone;
   settingsModal.classList.add("open");
@@ -263,21 +291,23 @@ function switchAuthTab(mode) {
 }
 
 function showAuthenticatedUI(user) {
+  const isNewUser = !currentUser || (user && currentUser.id !== user.id);
   currentUser = user;
   setAuthMessage("");
+  if (bootScreen) bootScreen.style.display = "none";
   authScreen.style.display = "none";
   appWorkspace.style.display = "grid";
-  openHistoryBtn.style.display = "inline-flex";
-  openSettingsBtn.style.display = "inline-flex";
-  logoutBtn.style.display = "inline-flex";
+  topbarActions.style.display = "";
   statusBadge.textContent = "Scanner Ready";
 
-  if (!appInitialized) {
-    appInitialized = true;
+  if (!clockTimerStarted) {
+    clockTimerStarted = true;
     updateLiveClock();
     setInterval(updateLiveClock, 30000);
-    renderCatalog();
-    renderBill();
+  }
+
+  if (isNewUser) {
+    loadUserState(user);
   }
 
   pullProductsFromSupabase();
@@ -288,12 +318,17 @@ function showAuthenticatedUI(user) {
 
 function showLoggedOutUI() {
   currentUser = null;
+  activeScopeKey = "guest";
+  cart = [];
+  undoHistory = [];
   stopCameraScanner();
+  closeHistoryModal();
+  closeSettingsModal();
+  if (bootScreen) bootScreen.style.display = "none";
   appWorkspace.style.display = "none";
-  openHistoryBtn.style.display = "none";
-  openSettingsBtn.style.display = "none";
-  logoutBtn.style.display = "none";
+  topbarActions.style.display = "none";
   authScreen.style.display = "flex";
+  topShopName.textContent = "ScanBazaar";
   statusBadge.textContent = "Signed Out";
   statusBadge.classList.remove("active");
 }
@@ -337,7 +372,6 @@ async function handleAuthSubmit(e) {
       if (data && data.session && data.session.user) {
         showAuthenticatedUI(data.session.user);
       } else {
-        // Fallback if email confirmation is enabled in Supabase Auth settings
         const signInRes = await sbClient.auth.signInWithPassword({ email, password });
         if (signInRes.data && signInRes.data.session && signInRes.data.session.user) {
           showAuthenticatedUI(signInRes.data.session.user);
@@ -363,14 +397,15 @@ async function handleLogout() {
 }
 
 // ==========================================
-// SUPABASE SYNC FUNCTIONS
+// SUPABASE SYNC FUNCTIONS (PER-USER ISOLATED)
 // ==========================================
 async function syncProductToSupabase(product) {
-  if (!sbClient || !navigator.onLine) return;
+  if (!sbClient || !navigator.onLine || !currentUser) return;
   const { error } = await sbClient
     .from("products")
     .upsert(
       {
+        user_id: currentUser.id,
         barcode: product.code,
         name: product.name,
         price: Number(product.price),
@@ -384,10 +419,11 @@ async function syncProductToSupabase(product) {
 }
 
 async function pullProductsFromSupabase() {
-  if (!sbClient || !navigator.onLine) return;
+  if (!sbClient || !navigator.onLine || !currentUser) return;
   const { data, error } = await sbClient
     .from("products")
     .select("barcode, name, price")
+    .eq("user_id", currentUser.id)
     .order("updated_at", { ascending: false });
 
   if (error) {
@@ -411,10 +447,11 @@ async function pullProductsFromSupabase() {
 }
 
 async function syncInvoiceNumberFromSupabase() {
-  if (!sbClient || !navigator.onLine) return;
+  if (!sbClient || !navigator.onLine || !currentUser) return;
   const { data, error } = await sbClient
     .from("bills")
     .select("invoice_no")
+    .eq("user_id", currentUser.id)
     .order("invoice_no", { ascending: false })
     .limit(1);
 
@@ -432,7 +469,7 @@ async function syncInvoiceNumberFromSupabase() {
 }
 
 async function pullBillsFromSupabase() {
-  if (!sbClient || !navigator.onLine) {
+  if (!sbClient || !navigator.onLine || !currentUser) {
     renderHistoryModal();
     return;
   }
@@ -440,6 +477,7 @@ async function pullBillsFromSupabase() {
   const { data, error } = await sbClient
     .from("bills")
     .select("id, invoice_no, customer_phone, payment_mode, items, total_amount, created_at")
+    .eq("user_id", currentUser.id)
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -474,8 +512,12 @@ async function saveBillToSupabase(billPayload) {
   billsHistory.unshift(billPayload);
   saveCachedBills();
 
-  if (!sbClient || !navigator.onLine) return;
-  const { error } = await sbClient.from("bills").insert([billPayload]);
+  if (!sbClient || !navigator.onLine || !currentUser) return;
+  const rowToInsert = {
+    ...billPayload,
+    user_id: currentUser.id
+  };
+  const { error } = await sbClient.from("bills").insert([rowToInsert]);
   if (error) {
     console.error("Supabase bill save error:", error.message);
   } else {
@@ -488,6 +530,7 @@ async function pullShopProfileFromSupabase() {
   const { data, error } = await sbClient
     .from("shop_settings")
     .select("shop_name, address, phone")
+    .eq("user_id", currentUser.id)
     .limit(1);
 
   if (error) {
@@ -513,12 +556,13 @@ async function saveShopProfileToSupabase(profile) {
     .from("shop_settings")
     .upsert(
       {
+        user_id: currentUser.id,
         shop_name: profile.name,
         address: profile.address,
         phone: profile.phone,
         updated_at: new Date().toISOString()
       },
-      { onConflict: "shop_name" }
+      { onConflict: "user_id" }
     );
   if (error) {
     console.warn("Shop settings cloud save error:", error.message);
@@ -1049,7 +1093,7 @@ function stopCameraScanner() {
   scannerIdleUi.style.display = "flex";
   viewportBox.classList.remove("live");
   viewportMsg.textContent = "Tap Start Camera to scan 12/13-digit barcodes";
-  statusBadge.textContent = "Scanner Ready";
+  statusBadge.textContent = currentUser ? "Scanner Ready" : "Signed Out";
   statusBadge.classList.remove("active");
 }
 
